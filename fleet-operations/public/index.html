@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-28a">
+<meta name="app-ver" content="2026-11-28b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -17197,11 +17197,15 @@ function roundsOf(vid, fy) {
 }
 /* Round trip stages: On trip (the rent is only expected, so it is left out of every figure) → Trip Over – Payment pending
    (trips over and accounts settled: counted in the collection, in the month it started) → Closed (all money received).
-   The office sets doc.stage; a round trip from before the stages counts as Trip Over once all its trips have ended. */
+   The office sets doc.stage; a round trip from before the stages (ended before 14/11/2026) counts as Trip Over once all its trips have ended. */
 const RT_STAGE = { trip: "On trip", over: "Trip Over – Payment pending", closed: "Closed" };
+// A round trip stays On trip until the office marks it Trip Over. Only round trips that ended before the stages came in
+// (14/11/2026) and were never given a stage count as Trip Over by themselves; a running round trip whose trips so far have
+// ended (end km entered, the next trip not added yet) is still On trip.
+const RT_STAGES_FROM = "2026-11-14";
 function rtStageOf(doc, legs) {
   if (doc?.status === "Closed") return "closed"; if (doc?.stage === "over" || doc?.stage === "trip") return doc.stage;
-  return legs.length && legs.every(qkEnded) ? "over" : "trip";
+  return legs.length && legs.every(qkEnded) && legs.every(l => (l.to || l.from || "") < RT_STAGES_FROM) ? "over" : "trip";
 }
 // The truck trips that count in the figures: those whose round trip is past On trip (rounds: the truckRounds records).
 function legsCounted(legs, rounds) {
