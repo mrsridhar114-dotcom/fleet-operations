@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-28b">
+<meta name="app-ver" content="2026-11-28c">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -11141,9 +11141,9 @@ function xlSummarySheet(recs, fy, sheets, routeIds, run = [], title = "", spOpen
   // Spare bus trips not closed yet: listed the same way, left out of every figure.
   if (spOpen.length) {
     put(ws, "A" + r, "Spare bus trips not closed · not counted", S.otTitle); ws.heights[r] = 33; r++;
-    ["Vehicle No", "Booking", "From", "Places", "Agreed Rent", "Rent received so far", "Expenses so far", "Balance"].forEach((h, i) => put(ws, col(i) + r, h, S.otHead)); ws.heights[r] = 31; r++;
-    spOpen.forEach(x => { put(ws, "A" + r, C.plate(x.vid), S.otTxt); put(ws, "B" + r, x.no ? `No. ${x.no}` : "", S.otTxt); put(ws, "C" + r, fmtShort(x.from), S.otTxt); put(ws, "D" + r, x.places, S.otTxt);
-      put(ws, "E" + r, x.col, S.otInt); put(ws, "F" + r, x.recd, S.otInt); put(ws, "G" + r, x.exp, S.otInt); put(ws, "H" + r, x.col - x.exp, S.otInt, `E${r}-G${r}`); ws.heights[r] = 23; r++; });
+    ["Vehicle No", "Booking", "From Date", "To Date", "Places", "Agreed Rent", "Rent received so far", "Expenses so far", "Balance"].forEach((h, i) => put(ws, col(i) + r, h, S.otHead)); ws.heights[r] = 31; r++;
+    spOpen.forEach(x => { put(ws, "A" + r, C.plate(x.vid), S.otTxt); put(ws, "B" + r, x.no ? `No. ${x.no}` : "", S.otTxt); put(ws, "C" + r, fmtShort(x.from), S.otTxt); put(ws, "D" + r, fmtShort(x.to), S.otTxt); put(ws, "E" + r, x.places, S.otTxt);
+      put(ws, "F" + r, x.col, S.otInt); put(ws, "G" + r, x.recd, S.otInt); put(ws, "H" + r, x.exp, S.otInt); put(ws, "I" + r, x.col - x.exp, S.otInt, `F${r}-H${r}`); ws.heights[r] = 23; r++; });
     r += 2;
   }
   // Month-wise tables
@@ -18170,12 +18170,12 @@ function dlSumParts(recs, fy, closedSpare) {
   const sheets = XL.names([...busIds.flatMap(id => routeFySheets(id, fy, recs, dlPlateKey(id).slice(-4) + " ")), ...xlSpareSheets(recs, fy), ...xlTruckSheets({ ...recs, truckTrips: legsCounted(recs.truckTrips, recs.truckRounds) }, fy), xlExpenseSheet(recs, fy, "bus"), xlExpenseSheet(recs, fy, "truck")]);
   return { sheets, summary: xlSummarySheet(recs, fy, sheets, busIds, dlOnTrip(recs, fy), "", spOpen) };
 }
-// The spare bus trips of a year not closed yet (booked, on trip or completed, without Close trip): bus, booking number, start,
+// The spare bus trips of a year not closed yet (booked, on trip or completed, without Close trip): bus, booking number, from and to dates,
 // places, agreed rent (rent and toll), the rent received so far, the expenses entered so far and the balance, as on the spare bus sheet.
 function dlSpareOpen(recs, fy) {
   return (recs.bookings || []).filter(b => b.vehicleId && b.from && fyOf(b.from) === fy && ["booked", "ontrip", "completed"].includes(b.status) && !tripClosed(b))
     .sort((a, b) => String(a.from).localeCompare(String(b.from)) || String(a.no).localeCompare(String(b.no)))
-    .map(b => { const g = k => num(b[k]); return { b, vid: b.vehicleId, no: b.no, from: b.from, places: b.places || b.party || "", col: g("rent") + g("toll"), recd: bkCalc(b).received,
+    .map(b => { const g = k => num(b[k]); return { b, vid: b.vehicleId, no: b.no, from: b.from, to: b.to || b.from, places: b.places || b.party || "", col: g("rent") + g("toll"), recd: bkCalc(b).received,
       exp: ["padiPaid", "cleanerPadi", "permit", "toll", "fuelCost", "otherExp"].reduce((a, k) => a + g(k), 0) }; });
 }
 // The truck round trips of a year still On trip: truck, its round trip number, start, route, expected rent, the rent received so
@@ -18232,7 +18232,7 @@ function osRender() {
   let h = `<h3 class="ostitle">${osTxt(ws.rows[1]?.[0]?.v)}</h3>` + osGrid(ws, 3, RT, 0, 19, "top");
   for (let i = rows.indexOf(RT) + 1; i < rows.length; i++) {
     const r = rows[i];
-    if (ws.rows[r]?.[0]?.s === S.otTitle) { let end = r + 1; while (ws.rows[end + 1]?.[0]) end++; h += `<h4 class="osmt osot">${osTxt(ws.rows[r][0].v)}</h4>` + osGrid(ws, r + 1, end, 0, 7, "mon"); continue; }
+    if (ws.rows[r]?.[0]?.s === S.otTitle) { let end = r + 1; while (ws.rows[end + 1]?.[0]) end++; h += `<h4 class="osmt osot">${osTxt(ws.rows[r][0].v)}</h4>` + osGrid(ws, r + 1, end, 0, Object.keys(ws.rows[r + 1] || {}).reduce((a, k) => Math.max(a, +k), 0), "mon"); continue; }
     if (ws.rows[r]?.[0]?.s !== S.mTitle) continue;
     const head = r + 1, end = rows.find(x => x > head && ws.rows[x]?.[0]?.s === S.mTotL), c2 = Math.max(...Object.keys(ws.rows[head]).map(Number));
     h += `<h4 class="osmt">${osTxt(ws.rows[r][0].v)}</h4>` + osGrid(ws, head, end, 0, c2, "mon");
