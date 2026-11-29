@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-29d">
+<meta name="app-ver" content="2026-11-29e">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -16079,7 +16079,7 @@ async function tsLayout(L, pdf, b) {
   const reg = await pdf.embedFont(L.StandardFonts.Helvetica), bold = await pdf.embedFont(L.StandardFonts.HelveticaBold);
   const ink = L.rgb(0.106, 0.165, 0.42), grey = L.rgb(0.35, 0.35, 0.35), black = L.rgb(0, 0, 0), shade = L.rgb(0.93, 0.94, 0.97);
   const c = bkCalc(b), bus = vehicles.find(v => v.id === b.vehicleId), fd = iso => iso ? iso.split("-").reverse().join("-") : "";
-  const n0 = v => num(v) ? nf(Math.round(num(v))) : "", days = num(b.days) || inclDays(b.from, bkEnd(b));
+  const n0 = v => num(v) ? nf(Math.round(num(v))) : "";
   const fills = dslLinked(b.id), legacy = dslLegacyOf(b), litres = Math.round((fills.reduce((a, f) => a + num(f.litres), 0) + legacy.reduce((a, r) => a + num(r.litres), 0)) * 100) / 100;
   const km = c.km;
   const drv = b.driverId ? (drivers.find(d => d.id === b.driverId)?.name || b.driverName) : b.driverName;
@@ -16136,8 +16136,8 @@ async function tsLayout(L, pdf, b) {
   // Other expenses are listed one by one below their heading (the heading carries no amount, so the column adds up); a fifth item onwards goes on the last line.
   const other = otherAll.length > 4 ? [...otherAll.slice(0, 3), { kind: `${otherAll.length - 3} more`, amt: otherAll.slice(3).reduce((a, x) => a + num(x.amt), 0) }] : otherAll;
   hline(X0, X1, y); text("Expense", (cx + X1) / 2, y - rowH + 4.5, { size: 9, bold: true, align: "center" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y);
-  const per = v => days && num(v) && Number.isInteger(num(v) / days) ? `${nf(num(v) / days)} x ${fmtDays(days)}` : "";
-  const rows = [["Driver padi", per(b.padiPaid), n0(b.padiPaid)], ["Cleaner padi", per(b.cleanerPadi), n0(b.cleanerPadi)], ["Permit", "", n0(b.permit)], ["Toll gate", "", n0(b.toll)],
+  // Driver and cleaner padi show only the total paid: the days actually run can differ from the booked days.
+  const rows = [["Driver padi", "", n0(b.padiPaid)], ["Cleaner padi", "", n0(b.cleanerPadi)], ["Permit", "", n0(b.permit)], ["Toll gate", "", n0(b.toll)],
     [`Diesel filled (${litres ? nf(litres, Number.isInteger(litres) ? 0 : 2) : "   "} L)  bill`, "", n0(b.fuelCost)], ["Other expenses", "", ""],
     ...[0, 1, 2, 3].slice(0, nOther).map(i => [`${i + 1})  ${other[i] ? [other[i].kind, other[i].note].filter(Boolean).join(" - ") : ""}`, "", other[i] ? n0(other[i].amt) : ""])];
   rows.forEach(([l, m, v]) => { text(fit(l, reg, 9.5, cx - X0 - 90), X0 + 6, y - rowH + 4.5, { size: 9.5 }); if (m) text(m, cx - 14, y - rowH + 4.5, { size: 9.5, align: "right" });
