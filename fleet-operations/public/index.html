@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-28c">
+<meta name="app-ver" content="2026-11-29a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -982,6 +982,8 @@ table.hflat .b.has { text-decoration: line-through; }
 table.hflat .a { font-weight: 600; }
 table.hflat .a.none { font-weight: 400; font-style: italic; color: var(--muted); }
 table.hflat .reason { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.hrestore { display: block; margin-top: 8px; min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.hrestore:disabled { opacity: .6; cursor: default; }
 table.hflat { min-width: 620px; }
 table.hflat thead tr:first-child th { border-bottom: 0; padding-bottom: 4px; }
 table.hflat tr.hfrow th { padding: 0 8px 8px; text-transform: none; letter-spacing: 0; font-family: var(--body); vertical-align: top; }
@@ -5258,11 +5260,15 @@ function renderHist() {
       ${C.info[h.field]?.fmt === "file"
         ? `${h.fromFileId ? `<td class="b">${fileLink({ id: h.fromFileId, name: h.from || "Document" })}</td>` : `<td class="b">—</td>`}
            ${h.toFileId ? `<td class="a">${fileLink({ id: h.toFileId, name: h.to || "Document" })}</td>` : `<td class="a none">Removed</td>`}`
-        : `${h.from ? `<td class="b has">${esc(val(h.field, h.from))}</td>` : `<td class="b">—</td>`}
+        : `${h.from ? `<td class="b has">${esc(val(h.field, h.from))}${hKind === "booking" && h.field === "payments" && canBookings && platformWrite && payLost(h) ? `<button type="button" class="hrestore" data-payrestore="${esc(h.id)}">Bring back these payments</button>` : ""}</td>` : `<td class="b">—</td>`}
            ${h.to ? `<td class="a">${esc(val(h.field, h.to))}${tag}</td>` : `<td class="a none">Removed${tag}</td>`}`}
       <td>${by}</td></tr>`;
   }).join("");
 }
+// A payments change that removed payments the booking still doesn't have.
+const payLost = h => { const cur = ops.bookings.find(x => x.id === h.bookingId), now = (cur?.payments || []).map(p => `${p.date}|${Math.round(num(p.amount))}`);
+  const to = payParse(h.to).map(p => `${p.date}|${p.amount}`); return payParse(h.from).some(p => !to.includes(`${p.date}|${p.amount}`) && !now.includes(`${p.date}|${p.amount}`)); };
+$("vHist").addEventListener("click", e => { const b = e.target.closest("[data-payrestore]"); if (b) { b.disabled = true; payRestore(b.dataset.payrestore); } });
 function fileLink(f) { return `<a class="filelink" href="/_blob/${encodeURIComponent(f.id)}" target="_blank" rel="noopener">${FILE_SVG}${esc(f.name)}</a>`; }
 // Every copy that was replaced or removed, newest first, rebuilt from the change history.
 function earlierCopies(vid, k) {
@@ -13819,7 +13825,7 @@ function bwOpen(preset, bk, readOnly) {
     // Carry on with a draft (or a booking the admin sent back): its details come back into the steps, and it opens on Check and save.
     const p1 = bk.payments?.[0], w = inclDays(bk.from, bkEnd(bk));
     Object.assign(bw, { editId: bk.id, vehicleId: bk.vehicleId || "", phone: bk.phone || "", party: bk.party || "", bookedBy: bk.bookedById || (bk.bookedByName ? "other" : ""), bbName: bk.bookedById ? "" : bk.bookedByName || "", places: bk.places || "", address: bk.address || "",
-      rate: bk.rate ? String(bk.rate) : "", total: num(bk.rent) !== Math.round(num(bk.rate) * num(bk.days)) ? String(num(bk.rent)) : "", adj: num(bk.rate) * num(bk.days) > 0 && num(bk.rent) !== Math.round(num(bk.rate) * num(bk.days)) ? num(bk.rent) - Math.round(num(bk.rate) * num(bk.days)) : null, rentNote: bk.rentNote || "", padi: bk.padi ? String(bk.padi) : "", adv: p1?.amount ? String(p1.amount) : "", mode: p1?.mode || "Cash", remarks: bk.remarks || "", showRem: !!bk.remarks,
+      rate: bk.rate ? String(bk.rate) : "", total: num(bk.rent) !== Math.round(num(bk.rate) * num(bk.days)) ? String(num(bk.rent)) : "", adj: num(bk.rate) * num(bk.days) > 0 && num(bk.rent) !== Math.round(num(bk.rate) * num(bk.days)) ? num(bk.rent) - Math.round(num(bk.rate) * num(bk.days)) : null, rentNote: bk.rentNote || "", padi: bk.padi ? String(bk.padi) : "", adv: p1?.amount ? String(p1.amount) : "", mode: p1?.mode || "Cash", advOrig: p1?.amount ? String(p1.amount) : "", modeOrig: p1?.mode || "Cash", remarks: bk.remarks || "", showRem: !!bk.remarks,
       half: w && num(bk.days) === w - .5 ? (bk.halfDay || "last") : "none", step: BW_LAST, status: bk.status, readOnly: !!readOnly,
       orig: { rate: bk.rate ? String(bk.rate) : "", days: num(bk.days), rent: num(bk.rent) }, extraPaid: (bk.payments || []).slice(1).reduce((a, p) => a + num(p.amount), 0), pays: (bk.payments || []).slice(1), rejectReason: bk.status === "rejected" ? (bk.rejectReason || bk.rejections?.[bk.rejections.length - 1]?.reason || "") : "", no: bk.no });
   }
@@ -14219,8 +14225,11 @@ async function bwSave(asDraft) {
     $("bkDays").value = bwDays(); bkDaysTouched = true;
     $("bkRate").value = bw.rate; $("bkPadi").value = bw.padi;
     $("bkRent").value = bwRent() || ""; bkRentAdj = bwBase() > 0 ? bwRent() - bwBase() : "fixed"; $("bkRentNote").value = bwRent() !== bwBase() ? (bw.rentNote || "").trim() : "";
-    if (num(bw.adv) > 0 && !$("bkPays").querySelector(".payrow")) $("bkPays").innerHTML = bkPayRow({ date: todayISO(), note: "Advance" });
-    const pr = $("bkPays").querySelector(".payrow");
+    // A saved booking keeps its payments exactly as stored unless the advance itself was changed in these steps (a change of dates,
+    // bus or rent never touches them; payments added meanwhile on another phone or computer are kept too).
+    const advChanged = !bw.editId || num(bw.adv) !== num(bw.advOrig) || (num(bw.adv) > 0 && bw.mode !== bw.modeOrig);
+    if (advChanged && num(bw.adv) > 0 && !$("bkPays").querySelector(".payrow")) $("bkPays").innerHTML = bkPayRow({ date: todayISO(), note: "Advance" });
+    const pr = advChanged ? $("bkPays").querySelector(".payrow") : null;
     if (pr) {
       if (!pr.querySelector("[data-pd]").value) pr.querySelector("[data-pd]").value = todayISO();
       pr.querySelector("[data-pa]").value = num(bw.adv) > 0 ? Math.round(num(bw.adv)) : "";
@@ -14562,6 +14571,27 @@ async function twSave(send) {
   } finally { bwBusy = false; if (tw) { tw.saving = false; twRender(); } }
 }
 
+// Payments as they were when the booking form was opened, to tell payments added since (elsewhere) from ones removed here.
+let bkPaysOpen = [];
+const payKey = p => [p.date || "", Math.round(num(p.amount)), p.mode || "", String(p.note || "").trim()].join("|");
+// Payments written in the change history ("dd/mm/yyyy ₹5,000 Cash (Advance); …") read back into payment lines.
+function payParse(txt) {
+  return String(txt || "").split("; ").map(t => t.match(/^(\d{2})\/(\d{2})\/(\d{4}) ₹([\d,]+) ?([^(]*?)\s*(?:\((.*)\))?$/)).filter(Boolean)
+    .map(m => ({ date: `${m[3]}-${m[2]}-${m[1]}`, amount: num(m[4].replace(/,/g, "")), mode: m[5].trim() || "Cash", note: (m[6] || "").trim() })).filter(p => p.amount > 0);
+}
+// Booking history: bring back payments that a change removed. They are added to the payments the booking has now (none twice).
+async function payRestore(hid) {
+  const h = bHistory.find(x => x.id === hid), cur = h && ops.bookings.find(x => x.id === h.bookingId); if (!cur) return;
+  const now = (cur.payments || []).map(p => `${p.date}|${Math.round(num(p.amount))}`), back = payParse(h.from).filter(p => !now.includes(`${p.date}|${p.amount}`));
+  if (!back.length) { toast("These payments are already on the booking."); return; }
+  const next = { ...cur, payments: [...(cur.payments || []), ...back.map(p => ({ ...p, byName: whoAmI(), addedOn: todayISO() }))].sort((a, b) => String(a.date).localeCompare(String(b.date))) };
+  const c = bkCalc(next); next.due = c.due; next.received = c.received; next.balance = c.balance; next.expense = c.exp; next.profit = c.profit;
+  try { await opsSave("bookings", next); const i = ops.bookings.findIndex(x => x.id === next.id); if (i >= 0) ops.bookings[i] = next;
+    await addBHistory(bookingChanges(cur, next, `Payments brought back from the history · ${rs(back.reduce((a, p) => a + p.amount, 0))}`)).catch(() => {});
+    toast(`${back.length} payment${back.length === 1 ? "" : "s"} brought back (${rs(back.reduce((a, p) => a + p.amount, 0))})`); renderOps();
+    if (!$("bkDrawer").hidden && bkEditId === next.id) openBooking(next.id, null, true); if (!$("hDrawer").hidden) renderHist(); }
+  catch { toast("Couldn't save. Check your connection and try again."); }
+}
 /* ---------- payments any time ----------
    Parties pay in parts, so the admin and the booking planner can add a payment to any saved booking (not cancelled) at any time.
    Adding a payment changes nothing else on the booking; it is recorded in the booking's history with who added it. */
@@ -14596,7 +14626,7 @@ const bwPaySheetHtml = () => { const s = bw.pay; return `<div class="twsheet" da
 function bwSyncPays(bk, force) {
   const p1 = bk.payments?.[0];
   bw.pays = (bk.payments || []).slice(1); bw.extraPaid = bw.pays.reduce((a, p) => a + num(p.amount), 0);
-  if (force || (!num(bw.adv) && p1)) { bw.adv = p1 ? String(p1.amount) : ""; bw.mode = p1?.mode || "Cash"; }
+  if (force || (!num(bw.adv) && p1)) { bw.adv = p1 ? String(p1.amount) : ""; bw.mode = p1?.mode || "Cash"; bw.advOrig = bw.adv; bw.modeOrig = bw.mode; }
 }
 async function bwPaySave() {
   const s = bw.pay, amt = Math.round(num(s.amount));
@@ -14956,6 +14986,7 @@ function openBooking(id, preset, full) {
   // A cleaner can be a driver too: drivers who have driven a spare bus come first, then other active drivers, conductors and past cleaners.
   buildCleaners();
   $("bkPays").innerHTML = (b?.payments?.length ? b.payments : b ? [] : [{ date: todayISO(), note: "Advance" }]).map(bkPayRow).join("");
+  bkPaysOpen = (b?.payments || []).map(payKey);
   if (!b) { const last = ops.bookings.filter(x => x.vehicleId === $("bkBus").value && x.endKm).sort((a, c) => bkEnd(c).localeCompare(bkEnd(a)))[0]; if (last) $("bkStartKm").value = last.endKm; }
   $("bkForm").querySelectorAll("input, select").forEach(el => el.disabled = !canE);
   if (bkMode === "trip" && bkTripEdit) { $("bkExpGrid").querySelectorAll("input, select").forEach(el => el.disabled = false); }
@@ -15710,6 +15741,9 @@ function bkRead() {
   if (ex.length) b.extras = ex;
   const sp = $("bkSpl").value.trim().replace(/\s+/g, "").toUpperCase(); if (sp) b.splPermit = splPrefix(b) + sp;
   b.payments = [...$("bkPays").querySelectorAll(".payrow")].map(r => ({ date: r.querySelector("[data-pd]").value, amount: Math.round(num(r.querySelector("[data-pa]").value)), mode: r.querySelector("[data-pm]").value, note: r.querySelector("[data-pn]").value.trim() })).filter(p => p.amount > 0);
+  // Payments saved on this booking after this form was opened (another phone or computer) are kept, never wiped by this save.
+  if (bkEditId) { const have = b.payments.map(payKey);
+    (ops.bookings.find(x => x.id === bkEditId)?.payments || []).forEach(p => { const k = payKey(p); if (num(p.amount) > 0 && !bkPaysOpen.includes(k) && !have.includes(k)) b.payments.push({ ...p }); }); }
   return b;
 }
 /* Diesel on the spare bus trip sheet: every fill is saved as a diesel fill against the booking (+ Add diesel opens the same
