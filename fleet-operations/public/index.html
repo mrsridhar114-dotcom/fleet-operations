@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-29c">
+<meta name="app-ver" content="2026-11-29d">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -16123,21 +16123,37 @@ async function tsLayout(L, pdf, b) {
   text(rentTxt, X0 + 10 + lw, y, { size: rsz, bold: true }); y -= 10;
   if (c.ext) { y -= 4; text(fit("Extra from party: " + bkExtras(b).map(x => `${x.kind}${x.note ? " (" + x.note + ")" : ""} ${nf(Math.round(num(x.amt)))}`).join(", "), reg, 9, X1 - X0 - 14), X0 + 10, y, { size: 9, color: grey }); y -= 8; }
   // expenses table
-  const cx = X1 - 92, rowH = 17.5, otherAll = b.otherList?.length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [];
+  // Remarks kept on the booking (booking remarks and the trip sheet's remarks) go in red under the totals. To keep the front on
+  // one page the unused blank "Other expenses" lines are dropped and, if still needed, the expense lines are made a little shorter.
+  const rmk = [["Booking", b.remarks], ["Trip", b.tripNote]].map(([l, v]) => [l, String(v || "").trim().replace(/\s+/g, " ")]).filter(([, v]) => v);
+  const rmkWrap = t => { const out = []; let ln = ""; pdfSafe(t).split(" ").forEach(w => { const tr = ln ? ln + " " + w : w; if (reg.widthOfTextAtSize(tr, 10) > X1 - X0 - 20 && ln) { out.push(ln); ln = w; } else ln = tr; }); if (ln) out.push(ln); return out; };
+  const rmkLines = rmk.flatMap(([l, v]) => rmkWrap(`${rmk.length > 1 ? l + ": " : ""}${v}`)), rmkH = rmkLines.length ? 22 + rmkLines.length * 13.5 : 0;
+  let rowH = 17.5, pairStep = 21, nOther = 4;
+  if (rmkH) { const room = n => y - (8 + n) * rowH - 20 - 3 * pairStep - 52 - rmkH - 4;
+    if (room(nOther) < 0) nOther = Math.min(4, b.otherList?.length || (num(b.otherExp) ? 1 : 0));
+    if (room(nOther) < 0) { pairStep = 17; rowH = Math.max(12.5, (y - 20 - 3 * pairStep - 52 - rmkH - 4) / (8 + nOther)); } }
+  const cx = X1 - 92, otherAll = b.otherList?.length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [];
   // Other expenses are listed one by one below their heading (the heading carries no amount, so the column adds up); a fifth item onwards goes on the last line.
   const other = otherAll.length > 4 ? [...otherAll.slice(0, 3), { kind: `${otherAll.length - 3} more`, amt: otherAll.slice(3).reduce((a, x) => a + num(x.amt), 0) }] : otherAll;
-  hline(X0, X1, y); text("Expense", (cx + X1) / 2, y - 13, { size: 9, bold: true, align: "center" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y);
+  hline(X0, X1, y); text("Expense", (cx + X1) / 2, y - rowH + 4.5, { size: 9, bold: true, align: "center" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y);
   const per = v => days && num(v) && Number.isInteger(num(v) / days) ? `${nf(num(v) / days)} x ${fmtDays(days)}` : "";
   const rows = [["Driver padi", per(b.padiPaid), n0(b.padiPaid)], ["Cleaner padi", per(b.cleanerPadi), n0(b.cleanerPadi)], ["Permit", "", n0(b.permit)], ["Toll gate", "", n0(b.toll)],
     [`Diesel filled (${litres ? nf(litres, Number.isInteger(litres) ? 0 : 2) : "   "} L)  bill`, "", n0(b.fuelCost)], ["Other expenses", "", ""],
-    ...[0, 1, 2, 3].map(i => [`${i + 1})  ${other[i] ? [other[i].kind, other[i].note].filter(Boolean).join(" - ") : ""}`, "", other[i] ? n0(other[i].amt) : ""])];
-  rows.forEach(([l, m, v]) => { text(fit(l, reg, 9.5, cx - X0 - 90), X0 + 6, y - 13, { size: 9.5 }); if (m) text(m, cx - 14, y - 13, { size: 9.5, align: "right" });
-    text(v, X1 - 8, y - 13, { size: 10.5, align: "right" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y, { t: 0.5 }); });
+    ...[0, 1, 2, 3].slice(0, nOther).map(i => [`${i + 1})  ${other[i] ? [other[i].kind, other[i].note].filter(Boolean).join(" - ") : ""}`, "", other[i] ? n0(other[i].amt) : ""])];
+  rows.forEach(([l, m, v]) => { text(fit(l, reg, 9.5, cx - X0 - 90), X0 + 6, y - rowH + 4.5, { size: 9.5 }); if (m) text(m, cx - 14, y - rowH + 4.5, { size: 9.5, align: "right" });
+    text(v, X1 - 8, y - rowH + 4.5, { size: 10.5, align: "right" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y, { t: 0.5 }); });
   page.drawRectangle({ x: X0, y, width: X1 - X0, height: boxTop - y, borderColor: ink, borderWidth: 0.8 });
-  text("Total", cx - 8, y - 14, { size: 10, bold: true, align: "right" }); text(nf(c.exp), X1 - 8, y - 14, { size: 12, bold: true, align: "right" }); vline(cx, y, y - rowH);
+  text("Total", cx - 8, y - rowH + 3.5, { size: 10, bold: true, align: "right" }); text(nf(c.exp), X1 - 8, y - rowH + 3.5, { size: 12, bold: true, align: "right" }); vline(cx, y, y - rowH);
   page.drawRectangle({ x: cx, y: y - rowH, width: X1 - cx, height: rowH, borderColor: ink, borderWidth: 0.8 }); y -= rowH + 20;
   pairs([["Total income", nf(c.due), "Total km", km ? nf(km) : ""], ["Total expense", nf(c.exp), "Total diesel", litres ? nf(litres, Number.isInteger(litres) ? 0 : 2) + " L" : ""],
-   ["Balance", nf(c.profit), "Mileage", km && litres ? nf(km / litres, 1) + " km/L" : ""]], 21);
+   ["Balance", nf(c.profit), "Mileage", km && litres ? nf(km / litres, 1) + " km/L" : ""]], pairStep);
+  // Remarks kept on the booking, in red under the totals.
+  if (rmkLines.length) {
+    const red = L.rgb(0.8, 0, 0), lines = rmkLines, bh = rmkH;
+    y += 4; page.drawRectangle({ x: X0, y: y - bh, width: X1 - X0, height: bh, borderColor: red, borderWidth: 1 });
+    text("Remarks", X0 + 10, y - 14, { size: 9.5, bold: true, color: red });
+    lines.forEach((t, i) => text(t, X0 + 10, y - 28 - i * 13.5, { size: 10, color: red })); y -= bh + 8;
+  }
   // Names only, never an email address (a user without a name in the user master shows as their email).
   if (b.tsStatus === "approved") text(`Approved${b.tsApprovedByName && !b.tsApprovedByName.includes("@") ? " by " + b.tsApprovedByName : ""}${b.tsApprovedOn ? " on " + fd(b.tsApprovedOn) : ""}`, W / 2, 40, { size: 8, color: grey, align: "center" });
   // ---- back
@@ -16146,11 +16162,8 @@ async function tsLayout(L, pdf, b) {
   // Tables with borders, made a little tighter when there are many lines so the back stays on one page (a very long list still carries on to a new page).
   const d = drvCalc(b), paid = d.exp.filter(x => !d.off.includes(x.key)), nFill = fills.length + legacy.length;
   const pays = (b.payments || []).filter(p => num(p.amount)), extras = c.ext ? bkExtras(b).filter(x => num(x.amt)) : [];
-  const rmk = [["Booking", b.remarks], ["Trip", b.tripNote]].map(([l, v]) => [l, String(v || "").trim().replace(/\s+/g, " ")]).filter(([, v]) => v);
-  const rmkWrap = t => { const out = []; let ln = ""; pdfSafe(t).split(" ").forEach(w => { const tr = ln ? ln + " " + w : w; if (reg.widthOfTextAtSize(tr, 9.5) > X1 - X0 - 20 && ln) { out.push(ln); ln = w; } else ln = tr; }); if (ln) out.push(ln); return out; };
-  const rmkLines = rmk.flatMap(([l, v]) => rmkWrap(`${rmk.length > 1 ? l + ": " : ""}${v}`));
   const nRows = (nFill ? nFill + 2 : 2) + 1 + pays.length + extras.length + (c.adj ? 1 : 0) + 4 + (d.total || d.ext || d.spent ? 2 + (d.toll ? 1 : 0) + (d.ext ? 2 : 0) + 1 + (paid.length || 1) + 2 : 0);
-  const K = Math.max(0.55, Math.min(1, (y - 50 - 140 - (rmkLines.length ? 40 + rmkLines.length * 13 : 0)) / (nRows * 16.5)));
+  const K = Math.max(0.55, Math.min(1, (y - 50 - 140) / (nRows * 16.5)));
   const ensure = h => { if (y - h < 50) { head("TRIP SHEET  -  BACK (continued)"); y = H - 100; } };
   const title = t => { ensure(70); text(t, X0, y, { size: 10, bold: true, color: ink }); y -= 9; };
   const tbl = (cols, rows, sz = 9.5) => { sz = Math.min(sz, sz * (0.4 + 0.6 * K)); const rh = 16.5 * K, tw = cols.reduce((a, c2) => a + c2[1], 0), pad = sz < 9 ? 4 : 7;
@@ -16198,12 +16211,6 @@ async function tsLayout(L, pdf, b) {
     const ss = drvState(b, d), pt = drvPartsTxt(b, v => nf(v));
     text(ss.settled ? `Settled · ${pt}` : ss.part ? `Received ${nf(ss.paid)} (${pt}) · ${nf(ss.left)} to come` : d.ext ? "Advance + extra - expenses" : "Total advance - total expenses", W / 2 + 10, y - 17.5, { size: 7.5, color: grey, align: "center" });
     y -= 40;
-  }
-  // Remarks kept on the booking (booking remarks and the trip sheet's remarks): at the foot of the back, only when there are any.
-  if (rmkLines.length) {
-    y -= 18 * K; ensure(30 + rmkLines.length * 13); title("REMARKS");
-    const bh = rmkLines.length * 13 + 12; page.drawRectangle({ x: X0, y: y - bh, width: X1 - X0, height: bh, borderColor: ink, borderWidth: 0.6 });
-    rmkLines.forEach((t, i) => text(t, X0 + 10, y - 15 - i * 13, { size: 9.5 })); y -= bh + 10;
   }
 }
 // Booking slip and spare bus trip sheet print: a preview like the truck trip sheet's. Tick the pages, see them, then save
