@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-29a">
+<meta name="app-ver" content="2026-11-29b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -984,6 +984,7 @@ table.hflat .a.none { font-weight: 400; font-style: italic; color: var(--muted);
 table.hflat .reason { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .hrestore { display: block; margin-top: 8px; min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .hrestore:disabled { opacity: .6; cursor: default; }
+#flAmtOpt { font-weight: 400; color: var(--muted); font-size: 12px; }
 table.hflat { min-width: 620px; }
 table.hflat thead tr:first-child th { border-bottom: 0; padding-bottom: 4px; }
 table.hflat tr.hfrow th { padding: 0 8px 8px; text-transform: none; letter-spacing: 0; font-family: var(--body); vertical-align: top; }
@@ -4166,7 +4167,7 @@ div.twcard { padding: 0; gap: 0; align-items: stretch; overflow: hidden; cursor:
       <div class="three">
         <div class="field"><label for="flLitres">Litres</label><input id="flLitres" type="number" inputmode="decimal" min="0" step="0.01"><span class="err" id="e-flLitres"></span></div>
         <div class="field"><label for="flRate">Rate per litre (₹)</label><input id="flRate" type="number" inputmode="decimal" min="0" step="0.01"></div>
-        <div class="field"><label for="flAmount">Amount (₹)</label><input id="flAmount" type="number" inputmode="decimal" min="0" step="0.01" title="Litres × rate, unless changed"><span class="err" id="e-flAmount"></span></div>
+        <div class="field"><label for="flAmount">Amount (₹) <span class="opt" id="flAmtOpt" hidden>(leave empty if the party pays)</span></label><input id="flAmount" type="number" inputmode="decimal" min="0" step="0.01" title="Litres × rate, unless changed"><span class="err" id="e-flAmount"></span></div>
       </div>
       <div class="two">
         <div class="field"><label for="flOdo">Odometer (km)</label><input id="flOdo" type="number" inputmode="numeric" min="0"><span class="hint" id="flOdoHint"></span><span class="err" id="e-flOdo"></span></div>
@@ -15288,7 +15289,7 @@ function openFlDrawer(id, ctx) {
   const last = !f && $("flBus").value ? flSorted($("flBus").value).pop() : null;
   // From a trip sheet the date starts inside the trip: today while it runs, else its last day.
   $("flDate").value = f?.date || (bk ? (todayISO() < bk.from ? bk.from : todayISO() > bkEnd(bk) ? bkEnd(bk) : todayISO()) : todayISO()); $("flBunk").value = f?.bunk ?? last?.bunk ?? ""; $("flLitres").value = f?.litres ?? ""; $("flRate").value = f?.rate ?? last?.rate ?? "";
-  $("flAmount").value = f?.amount ?? ""; $("flOdo").value = f?.odo ?? ""; $("flBill").value = f?.bill || ""; $("flNote").value = f?.note || ""; $("flCard").value = f?.card || "";
+  $("flAmount").value = f?.amount ?? ""; $("flAmtOpt").hidden = !flCtx?.bookingId; $("flOdo").value = f?.odo ?? ""; $("flBill").value = f?.bill || ""; $("flNote").value = f?.note || ""; $("flCard").value = f?.card || "";
   const pay = f?.pay || last?.pay || "Cash"; document.querySelectorAll('input[name="flPay"]').forEach(r => r.checked = r.value === pay);
   flBkOptions();
   flAmtTouched = !!f && num(f.amount) !== Math.round(num(f.litres) * num(f.rate) * 100) / 100;
@@ -15354,7 +15355,8 @@ $("flForm").addEventListener("submit", async e => {
   if (!f.date) err("flDate", "Enter the date.");
   if (!f.vehicleId) err("flBus", "Choose the bus.");
   if (!(f.litres > 0)) err("flLitres", "Enter the litres.");
-  if (!(f.amount > 0)) err("flAmount", "Enter the amount.");
+  // On a spare bus trip sheet the party may pay for the diesel (empty rent): litres and place are enough, the amount can stay empty.
+  if (!(f.amount > 0) && !flCtx?.bookingId) err("flAmount", "Enter the amount.");
   // The odometer can't go backwards: lower than an earlier fill, or higher than a later one, is a typing mistake.
   if (f.odo && f.vehicleId && f.date) {
     const others = flSorted(f.vehicleId).filter(x => x.id !== f.id && x.odo);
