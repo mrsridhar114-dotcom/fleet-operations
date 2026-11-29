@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-29b">
+<meta name="app-ver" content="2026-11-29c">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -16146,8 +16146,11 @@ async function tsLayout(L, pdf, b) {
   // Tables with borders, made a little tighter when there are many lines so the back stays on one page (a very long list still carries on to a new page).
   const d = drvCalc(b), paid = d.exp.filter(x => !d.off.includes(x.key)), nFill = fills.length + legacy.length;
   const pays = (b.payments || []).filter(p => num(p.amount)), extras = c.ext ? bkExtras(b).filter(x => num(x.amt)) : [];
+  const rmk = [["Booking", b.remarks], ["Trip", b.tripNote]].map(([l, v]) => [l, String(v || "").trim().replace(/\s+/g, " ")]).filter(([, v]) => v);
+  const rmkWrap = t => { const out = []; let ln = ""; pdfSafe(t).split(" ").forEach(w => { const tr = ln ? ln + " " + w : w; if (reg.widthOfTextAtSize(tr, 9.5) > X1 - X0 - 20 && ln) { out.push(ln); ln = w; } else ln = tr; }); if (ln) out.push(ln); return out; };
+  const rmkLines = rmk.flatMap(([l, v]) => rmkWrap(`${rmk.length > 1 ? l + ": " : ""}${v}`));
   const nRows = (nFill ? nFill + 2 : 2) + 1 + pays.length + extras.length + (c.adj ? 1 : 0) + 4 + (d.total || d.ext || d.spent ? 2 + (d.toll ? 1 : 0) + (d.ext ? 2 : 0) + 1 + (paid.length || 1) + 2 : 0);
-  const K = Math.max(0.55, Math.min(1, (y - 50 - 140) / (nRows * 16.5)));
+  const K = Math.max(0.55, Math.min(1, (y - 50 - 140 - (rmkLines.length ? 40 + rmkLines.length * 13 : 0)) / (nRows * 16.5)));
   const ensure = h => { if (y - h < 50) { head("TRIP SHEET  -  BACK (continued)"); y = H - 100; } };
   const title = t => { ensure(70); text(t, X0, y, { size: 10, bold: true, color: ink }); y -= 9; };
   const tbl = (cols, rows, sz = 9.5) => { sz = Math.min(sz, sz * (0.4 + 0.6 * K)); const rh = 16.5 * K, tw = cols.reduce((a, c2) => a + c2[1], 0), pad = sz < 9 ? 4 : 7;
@@ -16195,6 +16198,12 @@ async function tsLayout(L, pdf, b) {
     const ss = drvState(b, d), pt = drvPartsTxt(b, v => nf(v));
     text(ss.settled ? `Settled · ${pt}` : ss.part ? `Received ${nf(ss.paid)} (${pt}) · ${nf(ss.left)} to come` : d.ext ? "Advance + extra - expenses" : "Total advance - total expenses", W / 2 + 10, y - 17.5, { size: 7.5, color: grey, align: "center" });
     y -= 40;
+  }
+  // Remarks kept on the booking (booking remarks and the trip sheet's remarks): at the foot of the back, only when there are any.
+  if (rmkLines.length) {
+    y -= 18 * K; ensure(30 + rmkLines.length * 13); title("REMARKS");
+    const bh = rmkLines.length * 13 + 12; page.drawRectangle({ x: X0, y: y - bh, width: X1 - X0, height: bh, borderColor: ink, borderWidth: 0.6 });
+    rmkLines.forEach((t, i) => text(t, X0 + 10, y - 15 - i * 13, { size: 9.5 })); y -= bh + 10;
   }
 }
 // Booking slip and spare bus trip sheet print: a preview like the truck trip sheet's. Tick the pages, see them, then save
