@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-30a">
+<meta name="app-ver" content="2026-11-30b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -16138,28 +16138,26 @@ async function tsLayout(L, pdf, b) {
   const rmk = [["Booking", b.remarks], ["Trip", b.tripNote]].map(([l, v]) => [l, String(v || "").trim().replace(/\s+/g, " ")]).filter(([, v]) => v);
   const rmkWrap = t => { const out = []; let ln = ""; pdfSafe(t).split(" ").forEach(w => { const tr = ln ? ln + " " + w : w; if (reg.widthOfTextAtSize(tr, 10) > X1 - X0 - 20 && ln) { out.push(ln); ln = w; } else ln = tr; }); if (ln) out.push(ln); return out; };
   const rmkLines = rmk.flatMap(([l, v]) => rmkWrap(`${rmk.length > 1 ? l + ": " : ""}${v}`)), rmkH = rmkLines.length ? 22 + rmkLines.length * 13.5 : 0;
-  // Other expenses are listed one by one below their heading (the heading carries no amount, so the column adds up), with blank
-  // lines up to four for writing by hand; beyond ten the rest are added up on the last line.
-  const otherAll = b.otherList?.length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [];
-  // To keep the front on one page: first the blank lines go, then the lines get shorter, and last the expenses that still
-  // don't fit are added up on one "… more" line.
-  const free = y - 20 - 44 - (rmkH ? rmkH + 4 : 0), fitN = Math.max(1, Math.floor((free - 3 * 17) / 12.5) - 8);
-  const keep = otherAll.length > Math.min(10, fitN) ? Math.min(10, fitN) - 1 : otherAll.length;
-  const other = keep < otherAll.length ? [...otherAll.slice(0, keep), { kind: `${otherAll.length - keep} more (listed on the back)`, amt: otherAll.slice(keep).reduce((a, x) => a + num(x.amt), 0) }] : otherAll;
+  // Other expenses are listed one by one on the front below their heading (the heading carries no amount, so the column adds up),
+  // with blank lines up to four for writing by hand. To keep the front on one page the blank lines go first, then the lines get
+  // shorter (and their print smaller) until every expense fits.
+  const other = b.otherList?.length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [];
+  const free = y - 20 - 44 - (rmkH ? rmkH + 4 : 0);
   let rowH = 17.5, pairStep = 21, nOther = Math.max(4, other.length);
   const room = n => free - (8 + n) * rowH - 3 * pairStep;
   if (room(nOther) < 0) nOther = other.length;
-  if (room(nOther) < 0) { pairStep = 17; rowH = Math.max(12.5, (free - 3 * pairStep) / (8 + nOther)); }
+  if (room(nOther) < 0) { pairStep = 17; rowH = Math.max(8, (free - 3 * pairStep) / (8 + nOther)); }
+  const tsz = Math.min(9.5, rowH * 0.62), vsz = Math.min(10.5, rowH * 0.68), tdy = Math.min(4.5, rowH * 0.26);
   const cx = X1 - 92;
-  hline(X0, X1, y); text("Expense", (cx + X1) / 2, y - rowH + 4.5, { size: 9, bold: true, align: "center" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y);
+  hline(X0, X1, y); text("Expense", (cx + X1) / 2, y - rowH + tdy, { size: Math.min(9, tsz), bold: true, align: "center" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y);
   // Driver and cleaner padi show only the total paid: the days actually run can differ from the booked days.
   const rows = [["Driver padi", "", n0(b.padiPaid)], ["Cleaner padi", "", n0(b.cleanerPadi)], ["Permit", "", n0(b.permit)], ["Toll gate", "", n0(b.toll)],
     [`Diesel filled (${litres ? nf(litres, Number.isInteger(litres) ? 0 : 2) : "   "} L)  bill`, "", n0(b.fuelCost)], ["Other expenses", "", ""],
     ...Array.from({ length: nOther }, (_, i) => i).map(i => [`${i + 1})  ${other[i] ? [other[i].kind, other[i].note].filter(Boolean).join(" - ") : ""}`, "", other[i] ? n0(other[i].amt) : ""])];
-  rows.forEach(([l, m, v]) => { text(fit(l, reg, 9.5, cx - X0 - 90), X0 + 6, y - rowH + 4.5, { size: 9.5 }); if (m) text(m, cx - 14, y - rowH + 4.5, { size: 9.5, align: "right" });
-    text(v, X1 - 8, y - rowH + 4.5, { size: 10.5, align: "right" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y, { t: 0.5 }); });
+  rows.forEach(([l, m, v]) => { text(fit(l, reg, tsz, cx - X0 - 90), X0 + 6, y - rowH + tdy, { size: tsz }); if (m) text(m, cx - 14, y - rowH + tdy, { size: tsz, align: "right" });
+    text(v, X1 - 8, y - rowH + tdy, { size: vsz, align: "right" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y, { t: 0.5 }); });
   page.drawRectangle({ x: X0, y, width: X1 - X0, height: boxTop - y, borderColor: ink, borderWidth: 0.8 });
-  text("Total", cx - 8, y - rowH + 3.5, { size: 10, bold: true, align: "right" }); text(nf(c.exp), X1 - 8, y - rowH + 3.5, { size: 12, bold: true, align: "right" }); vline(cx, y, y - rowH);
+  text("Total", cx - 8, y - rowH + tdy - 1, { size: Math.min(10, tsz + 0.5), bold: true, align: "right" }); text(nf(c.exp), X1 - 8, y - rowH + tdy - 1, { size: Math.min(12, vsz + 1.5), bold: true, align: "right" }); vline(cx, y, y - rowH);
   page.drawRectangle({ x: cx, y: y - rowH, width: X1 - cx, height: rowH, borderColor: ink, borderWidth: 0.8 }); y -= rowH + 20;
   pairs([["Total income", nf(c.due), "Total km", km ? nf(km) : ""], ["Total expense", nf(c.exp), "Total diesel", litres ? nf(litres, Number.isInteger(litres) ? 0 : 2) + " L" : ""],
    ["Balance", nf(c.profit), "Mileage", km && litres ? nf(km / litres, 1) + " km/L" : ""]], pairStep);
@@ -16178,7 +16176,7 @@ async function tsLayout(L, pdf, b) {
   // Tables with borders, made a little tighter when there are many lines so the back stays on one page (a very long list still carries on to a new page).
   const d = drvCalc(b), paid = d.exp.filter(x => !d.off.includes(x.key)), nFill = fills.length + legacy.length;
   const pays = (b.payments || []).filter(p => num(p.amount)), extras = c.ext ? bkExtras(b).filter(x => num(x.amt)) : [];
-  const nRows = (other.length < otherAll.length ? otherAll.length + 4 : 0) + (nFill ? nFill + 2 : 2) + 1 + pays.length + extras.length + (c.adj ? 1 : 0) + 4 + (d.total || d.ext || d.spent ? 2 + (d.toll ? 1 : 0) + (d.ext ? 2 : 0) + 1 + (paid.length || 1) + 2 : 0);
+  const nRows = (nFill ? nFill + 2 : 2) + 1 + pays.length + extras.length + (c.adj ? 1 : 0) + 4 + (d.total || d.ext || d.spent ? 2 + (d.toll ? 1 : 0) + (d.ext ? 2 : 0) + 1 + (paid.length || 1) + 2 : 0);
   const K = Math.max(0.55, Math.min(1, (y - 50 - 140) / (nRows * 16.5)));
   const ensure = h => { if (y - h < 50) { head("TRIP SHEET  -  BACK (continued)"); y = H - 100; } };
   const title = t => { ensure(70); text(t, X0, y, { size: 10, bold: true, color: ink }); y -= 9; };
@@ -16198,13 +16196,6 @@ async function tsLayout(L, pdf, b) {
   dcols[2][1] = X1 - X0 - dcols.reduce((a, c2) => a + c2[1], 0);
   tbl(dcols, all.length ? [...all.map((r, k) => ({ cells: [String(k + 1), r[0], r[1], r[2] ? nf(num(r[2]), 2) : "", r[3] ? nf(num(r[3])) : "", r[4], r[5]] })),
     { cells: ["", "", "Total", nf(litres, 2), nf(all.reduce((a, r) => a + num(r[3]), 0)), "", ""], bold: true, fill: true }] : [{ cells: ["", "", "No diesel fills entered", "", "", "", ""] }], 8.5);
-  // Other expenses that did not all fit on the front: every one of them here.
-  if (other.length < otherAll.length) {
-    y -= 22 * K; title("OTHER EXPENSES");
-    const ocols = [["#", 18], ["Expense", 90], ["What for", 0], ["Amount (Rs.)", 74, 1]]; ocols[2][1] = X1 - X0 - ocols.reduce((a, c2) => a + c2[1], 0);
-    tbl(ocols, [...otherAll.map((x, k) => ({ cells: [String(k + 1), x.kind || "Other", x.note || "", nf(Math.round(num(x.amt)))] })),
-      { cells: ["", "", "Total", nf(otherAll.reduce((a, x) => a + Math.round(num(x.amt)), 0))], bold: true, fill: true }], 8.5);
-  }
   // What the party paid: each payment, extras the driver collected, any balance adjusted at closing; then the trip amount and what is left.
   y -= 22 * K; title("PAYMENT DETAILS");
   const pcols = [["#", 18], ["Date", 56], ["Mode", 50], ["Details", 0], ["Amount (Rs.)", 74, 1]];
