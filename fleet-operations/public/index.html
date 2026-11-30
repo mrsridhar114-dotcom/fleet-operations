@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-29e">
+<meta name="app-ver" content="2026-11-30a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -2277,6 +2277,8 @@ table.mhtable td:nth-child(2) { white-space: normal; min-width: 110px; max-width
 .bkcolr { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; } .bkcolr b { font-size: 16px; }
 .bkcolr.tot { border-top: 1px solid var(--line); padding-top: 8px; } .bkcolr.tot b { color: var(--accent); font-size: 19px; }
 .bkexhead, .bkexrow { display: grid; grid-template-columns: minmax(0, 1.2fr) 100px minmax(0, 1.3fr) auto; gap: 6px; align-items: center; }
+.bkoth { margin-top: 14px; display: grid; gap: 6px; } .bkoth .dslhead { display: flex; gap: 10px; align-items: baseline; }
+.bkoth .bkexhead, .bkoth .bkexrow { grid-template-columns: minmax(104px, 1.1fr) 76px minmax(0, 1.5fr) 24px; } .bkoth .bkexrow select { padding: 9px 4px; }
 .bkexhead { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .bkexrow + .bkexrow { margin-top: 6px; } .bkexrow input, .bkexrow select { min-width: 0; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; width: 100%; }
 .bkspl { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--surface); min-height: 40px; }
@@ -3960,12 +3962,14 @@ div.twcard { padding: 0; gap: 0; align-items: stretch; overflow: hidden; cursor:
           <div class="tsc tsotw"><h4>On the way and other expenses</h4><div class="tsf">
           <div class="field"><label for="bkToll">Toll gate</label><input id="bkToll" type="number" inputmode="numeric" min="0"></div>
           <div class="field"><label for="bkPermit">Permit expense</label><input id="bkPermit" type="number" inputmode="numeric" min="0"></div>
-          <div class="field"><label for="bkOthPooja">Pooja</label><input id="bkOthPooja" type="number" inputmode="numeric" min="0" data-oth="Pooja"></div>
-          <div class="field"><label for="bkOthMech">Mechanic</label><input id="bkOthMech" type="number" inputmode="numeric" min="0" data-oth="Mechanic"></div>
-          <div class="field"><label for="bkOthOther">Other</label><input id="bkOthOther" type="number" inputmode="numeric" min="0" data-oth="Other"></div>
-          <div class="field"><label for="bkOthNote">Other is for</label><input id="bkOthNote" maxlength="80" autocomplete="off" placeholder="e.g. water, parking" data-oth="note"></div>
-          <input type="hidden" id="bkOther">
-        </div></div>
+        </div>
+          <div class="bkoth">
+            <div class="dslhead"><b>Other expenses</b><span class="sub" id="bkOthSum"></span></div>
+            <div class="bkexhead"><span>Expense</span><span>Amount</span><span>What for</span><span></span></div>
+            <div id="bkOthList"></div>
+            <div><button class="btn" type="button" id="bkOthAdd" style="padding:5px 12px;font-size:13px">+ Add other expense</button></div>
+            <input type="hidden" id="bkOther">
+          </div></div>
           <div class="tsc tsw tsdslc"><h4>Diesel</h4>
           <div class="dsl" id="bkDslBox">
             <div class="dslhead"><b>Diesel fills</b><span class="sub" id="bkDslSum"></span></div>
@@ -14259,15 +14263,14 @@ async function bwSave(asDraft) {
    approval and history work as before. */
 let tw = null;
 const TW_MONEY = [["padiPaid", "Driver padi"], ["cleanerPadi", "Cleaner padi"], ["permit", "Permit"], ["toll", "Toll gate"]];
-const TW_OTHER = [["Pooja", "pooja"], ["Mechanic", "mechanic"], ["Other", "othr"]];
 const TW_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 const TW_BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 const twBk = () => tw ? ops.bookings.find(x => x.id === tw.id) : null;
 const twSumMoney = () => TW_MONEY.reduce((a, [k]) => a + num(tw[k]), 0);
-const twOtherList = () => TW_OTHER.filter(([k]) => num(tw.oth[k].amt) > 0).map(([k, key]) => {
-  const x = { kind: k, amt: Math.round(num(tw.oth[k].amt)), note: String(tw.oth[k].note || "").trim().replace(/\s+/g, " ") };
-  const f = tw.files.filter(f => f.for === key).pop(); if (f) x.fileId = f.id; return x; });
-const twOtherSum = () => TW_OTHER.reduce((a, [k]) => a + num(tw.oth[k].amt), 0);
+// Other expenses: any number of lines, each a kind (Pooja, Mechanic, Parking, Water, Other), the amount and what it was for.
+const twOtherList = () => tw.oths.filter(x => num(x.amt) > 0).map(x => { const note = String(x.note || "").trim().replace(/\s+/g, " ");
+  return { kind: x.kind, amt: Math.round(num(x.amt)), ...(note ? { note } : {}), ...(x.fileId ? { fileId: x.fileId } : {}) }; });
+const twOtherSum = () => tw.oths.reduce((a, x) => a + num(x.amt), 0);
 const twDiesel = () => tw.rows.reduce((a, r) => a + num(r.amount), 0) + tw.legacy.reduce((a, r) => a + num(r.amount), 0);
 const twLitres = () => tw.rows.reduce((a, r) => a + num(r.litres), 0) + tw.legacy.reduce((a, r) => a + num(r.litres), 0);
 const twTotal = () => twSumMoney() + twDiesel() + twOtherSum();
@@ -14315,10 +14318,9 @@ function twOpen(b, backTo) {
     drvId: b.driverId || crewMaster("driver", b.driverName)?.id || "", drvName: b.driverId || crewMaster("driver", b.driverName) ? "" : (b.driverName || ""), drvOther: !b.driverId && !!b.driverName && !crewMaster("driver", b.driverName), cleaner: b.cleanerName || "", noCleaner: !!b.noCleaner, clnOther: false,
     rows: dslLinked(b.id).map(f => ({ id: f.id, litres: f.litres != null ? String(f.litres) : "", amount: f.amount != null ? String(f.amount) : "", pay: f.pay || "Cash", place: f.bunk || "", file: f.file || null })), legacy: dslLegacyOf(b) };
   if (!tw.rows.length && edit) tw.rows.push(twNewRow());
-  // Other expenses: one row each for Pooja, Mechanic and Other (older trip sheets with several items are added up per kind).
-  tw.oth = Object.fromEntries(TW_OTHER.map(([k]) => [k, { amt: "", note: "" }]));
-  const list = (b.otherList || []).length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [];
-  list.forEach(x => { const o = tw.oth[tw.oth[x.kind] ? x.kind : "Other"]; o.amt = String(num(o.amt) + num(x.amt) || ""); if (x.note) o.note = [o.note, x.note].filter(Boolean).join(", "); });
+  // Other expenses: one line each, as saved.
+  tw.oths = ((b.otherList || []).length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [])
+    .map(x => ({ kind: othKind(x.kind), amt: String(num(x.amt) || ""), note: x.note || (OTH_KINDS.includes(x.kind) ? "" : x.kind || ""), ...(x.fileId ? { fileId: x.fileId } : {}) }));
   if (!$("tw")) {
     document.body.insertAdjacentHTML("beforeend", '<div class="bw" id="tw" role="dialog" aria-modal="true" aria-labelledby="twTitle" hidden></div>');
     $("tw").addEventListener("click", twClick);
@@ -14382,8 +14384,13 @@ function twPageHtml() {
     sec("On the way", twRowHtml("Toll gate", "toll", tw.toll) + twRowHtml("Permit", "permit", tw.permit)) +
     sec("Diesel",       tw.legacy.map(r => `<div class="tprow"><span class="tpl" style="font-weight:500">${nf(num(r.litres), 2)} L · ${rs(num(r.amount))}</span><small class="bwnote">${esc(r.note || "")}</small></div>`).join("") +
       tw.rows.map(fill).join("") + (tw.edit ? `<button type="button" class="tpadd" data-tw="rowadd">${TW_PLUS} Add diesel</button>` : "")) +
-    sec("Other", TW_OTHER.map(([k]) => twRowHtml(k, "o:" + k, tw.oth[k].amt) +
-      (k === "Other" ? `<div class="tpnote"><input type="text" data-k="on:Other" maxlength="80" value="${esc(tw.oth.Other.note)}" placeholder="What was it for?" aria-label="What was the other expense for"${rd}></div>` : "")).join("")) +
+    sec("Other expenses", tw.oths.map((x, i) => `<div class="tpex">` +
+      `<label><span>Expense</span><select class="tpsel" data-k="ot:${i}:kind" aria-label="Other expense ${i + 1}"${tw.edit ? "" : " disabled"}>${OTH_KINDS.map(k => `<option${x.kind === k ? " selected" : ""}>${k}</option>`).join("")}</select></label>` +
+      `<label><span>Amount</span><span class="bwin tpin"><b>₹</b><input type="number" inputmode="numeric" min="0" data-k="ot:${i}:amt" value="${esc(x.amt)}" aria-label="Other expense ${i + 1} amount"${rd}></span></label>` +
+      (tw.edit ? `<button type="button" class="tpbin" data-othdel="${i}" aria-label="Remove other expense ${i + 1}">${TW_BIN}</button>` : "<i></i>") +
+      `<div class="tpnote"><input type="text" data-k="ot:${i}:note" maxlength="80" value="${esc(x.note || "")}" placeholder="What was it for?" aria-label="Other expense ${i + 1} is for"${rd}></div></div>`).join("") +
+      (tw.edit ? `<button type="button" class="tpadd" data-tw="othadd">${TW_PLUS} Add other expense</button>` : "") +
+      (!tw.oths.length && !tw.edit ? `<p class="bwnote">None</p>` : "")) +
     sec("Km meter", twRowHtml("Start km", "startKm", tw.startKm, { km: true }) +
       (tw.prevKm ? `<p class="bwnote" style="margin:-2px 0 4px">Last trip of this bus ended at <b style="color:var(--ink)">${nf(num(tw.prevKm))} km</b></p>` : "") +
       twRowHtml("End km", "endKm", tw.endKm, { km: true, ph: "When back" }) +
@@ -14461,8 +14468,7 @@ function twInput(e) {
   const v = e.target.value;
   if (k.startsWith("fl:")) { const [, i, f] = k.split(":"); tw.rows[+i][f] = v; twRefresh(); twSoon("row" + i, () => twSaveRow(+i), f === "pay" ? 300 : 1200); return; }
   if (k.startsWith("ex:")) { const [, i, f] = k.split(":"); tw.extras[+i][f] = v; }
-  else if (k.startsWith("o:")) tw.oth[k.slice(2)].amt = v;
-  else if (k.startsWith("on:")) tw.oth[k.slice(3)].note = v;
+  else if (k.startsWith("ot:")) { const [, i, f] = k.split(":"); tw.oths[+i][f] = v; }
   else tw[k] = v;
   twRefresh(); twSoon("bk", twSaveBooking);
 }
@@ -14486,6 +14492,8 @@ function twClick(e) {
   if (t.dataset.rowdel != null) { twDelRow(+t.dataset.rowdel); return; }
   if (a === "exadd") { tw.extras.push({ kind: EXTRA_KINDS[0], amt: "", note: "" }); twRender(); const ins = $("tw").querySelectorAll('[data-k$=":amt"]'); ins[ins.length - 1]?.focus(); return; }
   if (t.dataset.exdel != null) { tw.extras.splice(+t.dataset.exdel, 1); twRender(); twSoon("bk", twSaveBooking, 300); return; }
+  if (a === "othadd") { tw.oths.push({ kind: "Other", amt: "", note: "" }); twRender(); const ins = $("tw").querySelectorAll('[data-k^="ot:"][data-k$=":amt"]'); ins[ins.length - 1]?.focus(); return; }
+  if (t.dataset.othdel != null) { tw.oths.splice(+t.dataset.othdel, 1); twRender(); twSoon("bk", twSaveBooking, 300); return; }
   if (a === "save" || a === "draft" || a === "send") twSave(a === "send");
 }
 // Saving is queued, so changes typed quickly one after another are saved in order.
@@ -14992,6 +15000,7 @@ function openBooking(id, preset, full) {
   $("bkForm").querySelectorAll("input, select").forEach(el => el.disabled = !canE);
   if (bkMode === "trip" && bkTripEdit) { $("bkExpGrid").querySelectorAll("input, select").forEach(el => el.disabled = false); }
   $("bkExAdd").hidden = !bkTripEdit; $("bkExtras").querySelectorAll("[data-exrm]").forEach(x => x.hidden = !bkTripEdit);
+  $("bkOthAdd").hidden = !bkTripEdit; $("bkOthList").querySelectorAll("[data-orm]").forEach(x => x.hidden = !bkTripEdit);
   $("tsRejectWhy").disabled = false; $("tsRejectWhy").value = "";
   const fE = bkFilesEdit();
   $("bkAddPay").hidden = !canE; $("bkPays").querySelectorAll("button").forEach(x => x.hidden = !canE);
@@ -15099,26 +15108,27 @@ function checkPill(list) {
 
 /* ---------- booking files ---------- */
 let bkFiles = [], bkOtherList = [];
-// Other expenses on the computer trip sheet, as on the phone: Pooja, Mechanic and Other (with what it was for).
-// They are kept in the booking's otherList; their total is the trip sheet's other expense.
-const BK_OTH = { Pooja: "bkOthPooja", Mechanic: "bkOthMech", Other: "bkOthOther" };
-const bkOthKind = x => BK_OTH[x.kind] ? x.kind : "Other";
+// Other expenses on the computer trip sheet, as on the phone: any number of lines (Pooja, Mechanic, Parking, Water or Other,
+// the amount and what it was for), added like diesel fills. Kept in the booking's otherList; their total is the other expense.
+const OTH_KINDS = ["Pooja", "Mechanic", "Parking", "Water", "Other"];
+const othKind = k => OTH_KINDS.includes(k) ? k : "Other";
+const bkOthRowHtml = (x = {}) => `<div class="bkexrow"${x.fileId ? ` data-fid="${esc(x.fileId)}"` : ""}><select data-ok aria-label="Expense">${OTH_KINDS.map(k => `<option${othKind(x.kind) === k ? " selected" : ""}>${k}</option>`).join("")}</select>` +
+  `<input type="number" inputmode="numeric" min="0" data-oa value="${x.amt ? Math.round(num(x.amt)) : ""}" placeholder="0" aria-label="Amount">` +
+  `<input type="text" maxlength="80" autocomplete="off" data-on value="${esc(x.note || (OTH_KINDS.includes(x.kind) || !x.kind ? "" : x.kind))}" placeholder="e.g. puncture" aria-label="What for">` +
+  `<button class="icon" type="button" data-orm aria-label="Remove this expense" title="Remove">✕</button></div>`;
 function bkOthFill() {
   const list = bkOtherList.length ? bkOtherList : num($("bkOther").value) ? [{ kind: "Other", amt: num($("bkOther").value) }] : [];
-  const sum = { Pooja: 0, Mechanic: 0, Other: 0 }, notes = [];
-  list.forEach(x => { const k = bkOthKind(x); sum[k] += num(x.amt); if (k === "Other" && x.note) notes.push(x.note); });
-  Object.entries(BK_OTH).forEach(([k, el]) => $(el).value = sum[k] ? Math.round(sum[k]) : "");
-  $("bkOthNote").value = notes.join(", ");
+  $("bkOthList").innerHTML = list.map(bkOthRowHtml).join(""); bkOthRead();
 }
 function bkOthRead() {
-  const prev = k => bkOtherList.find(x => bkOthKind(x) === k);
-  bkOtherList = Object.entries(BK_OTH).filter(([, el]) => num($(el).value) > 0).map(([k, el]) => {
-    const p = prev(k), note = k === "Other" ? $("bkOthNote").value.trim().replace(/\s+/g, " ") : p?.note || "";
-    return { kind: k, amt: Math.round(num($(el).value)), ...(note ? { note } : {}), ...(p?.fileId ? { fileId: p.fileId } : {}) };
-  });
+  bkOtherList = [...$("bkOthList").querySelectorAll(".bkexrow")].map(r => { const note = r.querySelector("[data-on]").value.trim().replace(/\s+/g, " ");
+    return { kind: r.querySelector("[data-ok]").value, amt: Math.round(num(r.querySelector("[data-oa]").value)), ...(note ? { note } : {}), ...(r.dataset.fid ? { fileId: r.dataset.fid } : {}) }; }).filter(x => x.amt > 0);
   const t = bkOtherList.reduce((a, x) => a + x.amt, 0); $("bkOther").value = t || "";
+  $("bkOthSum").textContent = bkOtherList.length ? `${bkOtherList.length} · ${rs(t)}` : "";
 }
-$("bkExpGrid").addEventListener("input", e => { if (e.target.dataset.oth) bkOthRead(); });
+$("bkOthList").addEventListener("input", bkOthRead);
+$("bkOthList").addEventListener("click", e => { const x = e.target.closest("[data-orm]"); if (x) { x.closest(".bkexrow").remove(); bkOthRead(); syncBk(); } });
+$("bkOthAdd").onclick = () => { $("bkOthList").insertAdjacentHTML("beforeend", bkOthRowHtml({ kind: "Other" })); $("bkOthList").lastElementChild.querySelector("[data-oa]").focus(); };
 function renderBkFiles() {
   const canE = bkFilesEdit();
   // One row per file; the eye opens the file as before.
@@ -16128,18 +16138,24 @@ async function tsLayout(L, pdf, b) {
   const rmk = [["Booking", b.remarks], ["Trip", b.tripNote]].map(([l, v]) => [l, String(v || "").trim().replace(/\s+/g, " ")]).filter(([, v]) => v);
   const rmkWrap = t => { const out = []; let ln = ""; pdfSafe(t).split(" ").forEach(w => { const tr = ln ? ln + " " + w : w; if (reg.widthOfTextAtSize(tr, 10) > X1 - X0 - 20 && ln) { out.push(ln); ln = w; } else ln = tr; }); if (ln) out.push(ln); return out; };
   const rmkLines = rmk.flatMap(([l, v]) => rmkWrap(`${rmk.length > 1 ? l + ": " : ""}${v}`)), rmkH = rmkLines.length ? 22 + rmkLines.length * 13.5 : 0;
-  let rowH = 17.5, pairStep = 21, nOther = 4;
-  if (rmkH) { const room = n => y - (8 + n) * rowH - 20 - 3 * pairStep - 52 - rmkH - 4;
-    if (room(nOther) < 0) nOther = Math.min(4, b.otherList?.length || (num(b.otherExp) ? 1 : 0));
-    if (room(nOther) < 0) { pairStep = 17; rowH = Math.max(12.5, (y - 20 - 3 * pairStep - 52 - rmkH - 4) / (8 + nOther)); } }
-  const cx = X1 - 92, otherAll = b.otherList?.length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [];
-  // Other expenses are listed one by one below their heading (the heading carries no amount, so the column adds up); a fifth item onwards goes on the last line.
-  const other = otherAll.length > 4 ? [...otherAll.slice(0, 3), { kind: `${otherAll.length - 3} more`, amt: otherAll.slice(3).reduce((a, x) => a + num(x.amt), 0) }] : otherAll;
+  // Other expenses are listed one by one below their heading (the heading carries no amount, so the column adds up), with blank
+  // lines up to four for writing by hand; beyond ten the rest are added up on the last line.
+  const otherAll = b.otherList?.length ? b.otherList : num(b.otherExp) ? [{ kind: "Other", amt: b.otherExp }] : [];
+  // To keep the front on one page: first the blank lines go, then the lines get shorter, and last the expenses that still
+  // don't fit are added up on one "… more" line.
+  const free = y - 20 - 44 - (rmkH ? rmkH + 4 : 0), fitN = Math.max(1, Math.floor((free - 3 * 17) / 12.5) - 8);
+  const keep = otherAll.length > Math.min(10, fitN) ? Math.min(10, fitN) - 1 : otherAll.length;
+  const other = keep < otherAll.length ? [...otherAll.slice(0, keep), { kind: `${otherAll.length - keep} more (listed on the back)`, amt: otherAll.slice(keep).reduce((a, x) => a + num(x.amt), 0) }] : otherAll;
+  let rowH = 17.5, pairStep = 21, nOther = Math.max(4, other.length);
+  const room = n => free - (8 + n) * rowH - 3 * pairStep;
+  if (room(nOther) < 0) nOther = other.length;
+  if (room(nOther) < 0) { pairStep = 17; rowH = Math.max(12.5, (free - 3 * pairStep) / (8 + nOther)); }
+  const cx = X1 - 92;
   hline(X0, X1, y); text("Expense", (cx + X1) / 2, y - rowH + 4.5, { size: 9, bold: true, align: "center" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y);
   // Driver and cleaner padi show only the total paid: the days actually run can differ from the booked days.
   const rows = [["Driver padi", "", n0(b.padiPaid)], ["Cleaner padi", "", n0(b.cleanerPadi)], ["Permit", "", n0(b.permit)], ["Toll gate", "", n0(b.toll)],
     [`Diesel filled (${litres ? nf(litres, Number.isInteger(litres) ? 0 : 2) : "   "} L)  bill`, "", n0(b.fuelCost)], ["Other expenses", "", ""],
-    ...[0, 1, 2, 3].slice(0, nOther).map(i => [`${i + 1})  ${other[i] ? [other[i].kind, other[i].note].filter(Boolean).join(" - ") : ""}`, "", other[i] ? n0(other[i].amt) : ""])];
+    ...Array.from({ length: nOther }, (_, i) => i).map(i => [`${i + 1})  ${other[i] ? [other[i].kind, other[i].note].filter(Boolean).join(" - ") : ""}`, "", other[i] ? n0(other[i].amt) : ""])];
   rows.forEach(([l, m, v]) => { text(fit(l, reg, 9.5, cx - X0 - 90), X0 + 6, y - rowH + 4.5, { size: 9.5 }); if (m) text(m, cx - 14, y - rowH + 4.5, { size: 9.5, align: "right" });
     text(v, X1 - 8, y - rowH + 4.5, { size: 10.5, align: "right" }); vline(cx, y, y - rowH); y -= rowH; hline(X0, X1, y, { t: 0.5 }); });
   page.drawRectangle({ x: X0, y, width: X1 - X0, height: boxTop - y, borderColor: ink, borderWidth: 0.8 });
@@ -16162,7 +16178,7 @@ async function tsLayout(L, pdf, b) {
   // Tables with borders, made a little tighter when there are many lines so the back stays on one page (a very long list still carries on to a new page).
   const d = drvCalc(b), paid = d.exp.filter(x => !d.off.includes(x.key)), nFill = fills.length + legacy.length;
   const pays = (b.payments || []).filter(p => num(p.amount)), extras = c.ext ? bkExtras(b).filter(x => num(x.amt)) : [];
-  const nRows = (nFill ? nFill + 2 : 2) + 1 + pays.length + extras.length + (c.adj ? 1 : 0) + 4 + (d.total || d.ext || d.spent ? 2 + (d.toll ? 1 : 0) + (d.ext ? 2 : 0) + 1 + (paid.length || 1) + 2 : 0);
+  const nRows = (other.length < otherAll.length ? otherAll.length + 4 : 0) + (nFill ? nFill + 2 : 2) + 1 + pays.length + extras.length + (c.adj ? 1 : 0) + 4 + (d.total || d.ext || d.spent ? 2 + (d.toll ? 1 : 0) + (d.ext ? 2 : 0) + 1 + (paid.length || 1) + 2 : 0);
   const K = Math.max(0.55, Math.min(1, (y - 50 - 140) / (nRows * 16.5)));
   const ensure = h => { if (y - h < 50) { head("TRIP SHEET  -  BACK (continued)"); y = H - 100; } };
   const title = t => { ensure(70); text(t, X0, y, { size: 10, bold: true, color: ink }); y -= 9; };
@@ -16182,6 +16198,13 @@ async function tsLayout(L, pdf, b) {
   dcols[2][1] = X1 - X0 - dcols.reduce((a, c2) => a + c2[1], 0);
   tbl(dcols, all.length ? [...all.map((r, k) => ({ cells: [String(k + 1), r[0], r[1], r[2] ? nf(num(r[2]), 2) : "", r[3] ? nf(num(r[3])) : "", r[4], r[5]] })),
     { cells: ["", "", "Total", nf(litres, 2), nf(all.reduce((a, r) => a + num(r[3]), 0)), "", ""], bold: true, fill: true }] : [{ cells: ["", "", "No diesel fills entered", "", "", "", ""] }], 8.5);
+  // Other expenses that did not all fit on the front: every one of them here.
+  if (other.length < otherAll.length) {
+    y -= 22 * K; title("OTHER EXPENSES");
+    const ocols = [["#", 18], ["Expense", 90], ["What for", 0], ["Amount (Rs.)", 74, 1]]; ocols[2][1] = X1 - X0 - ocols.reduce((a, c2) => a + c2[1], 0);
+    tbl(ocols, [...otherAll.map((x, k) => ({ cells: [String(k + 1), x.kind || "Other", x.note || "", nf(Math.round(num(x.amt)))] })),
+      { cells: ["", "", "Total", nf(otherAll.reduce((a, x) => a + Math.round(num(x.amt)), 0))], bold: true, fill: true }], 8.5);
+  }
   // What the party paid: each payment, extras the driver collected, any balance adjusted at closing; then the trip amount and what is left.
   y -= 22 * K; title("PAYMENT DETAILS");
   const pcols = [["#", 18], ["Date", 56], ["Mode", 50], ["Details", 0], ["Amount (Rs.)", 74, 1]];
