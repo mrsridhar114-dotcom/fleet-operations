@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-30c">
+<meta name="app-ver" content="2026-11-30d">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -3900,11 +3900,11 @@ div.twcard { padding: 0; gap: 0; align-items: stretch; overflow: hidden; cursor:
         <div class="field"><label for="bkTo">End date</label><input id="bkTo" type="date"><span class="err" id="e-bkTo"></span></div>
         <div class="field"><label for="bkDays">Total days</label><input id="bkDays" type="number" inputmode="decimal" min="0.5" step="0.5"><span class="err" id="e-bkDays"></span></div>
         <div class="field"><label for="bkPlaces">Places</label><input id="bkPlaces" autocomplete="off" maxlength="200" placeholder="Enter the place names for this trip"><span class="hint">Enter the place names for this trip</span><span class="err" id="e-bkPlaces"></span></div>
+        <div class="field"><label for="bkAddress">Pick-up place</label><input id="bkAddress" autocomplete="off" maxlength="160" placeholder="Street or area, if known"></div>
         </section>
         <section class="bkgrp"><h4>Party</h4>
         <div class="field"><label for="bkParty">Party name</label><input id="bkParty" autocomplete="off" maxlength="80"><span class="err" id="e-bkParty"></span></div>
         <div class="field"><label for="bkPhone">Phone</label><input id="bkPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="20"><span class="telacts" id="bkPhoneAct"></span><span class="err" id="e-bkPhone"></span></div>
-        <div class="field"><label for="bkAddress">Address</label><input id="bkAddress" autocomplete="off" maxlength="160"></div>
         </section>
         <section class="bkgrp"><h4>Rent and remarks</h4>
         <div class="field"><span class="lbl">Rent type</span><div class="seg" role="radiogroup" aria-label="Rent type">
@@ -11426,7 +11426,7 @@ function xlBookings(recs) {
   // Booking register: every booking at every stage.
   const reg = sheet("Booking register");
   put(reg, "A1", "Spare bus booking register", S.title); put(reg, "A2", `All bookings at every stage · exported ${fmtDate(todayISO())}`, S.note);
-  const RH = ["Booking No.", "Booked On", "Bus", "Party", "Phone", "Address", "Places", "From Date", "To Date", "Days", "Rent Type", "Rent / Day", "Total Rent", "Driver Padi", "Paid by Party", "Booked By", "Driver", "Cleaner", "Stage", "Collection", "Received", "Balance", "Our Expense", "Profit", "Remarks", "Files", "Created By", "Submitted By", "Approved By", "Rejected (times)"];
+  const RH = ["Booking No.", "Booked On", "Bus", "Party", "Phone", "Pick-up Place", "Places", "From Date", "To Date", "Days", "Rent Type", "Rent / Day", "Total Rent", "Driver Padi", "Paid by Party", "Booked By", "Driver", "Cleaner", "Stage", "Collection", "Received", "Balance", "Our Expense", "Profit", "Remarks", "Files", "Created By", "Submitted By", "Approved By", "Rejected (times)"];
   xlHeads(reg, 4, RH); reg.freeze = 4;
   all.forEach((b, i) => { const r = 5 + i, c = bkCalc(b), vals = [b.no || "", b.bookedOn ? { d: b.bookedOn } : "", C.plate(b.vehicleId), b.party || "", b.phone || "", b.address || "", b.places || "", b.from ? { d: b.from } : "", b.to || b.from ? { d: b.to || b.from } : "",
     C.n(b.days), b.rentType === "day" ? "Day rent" : "Empty rent", C.n(b.rate), C.n(b.rent), C.n(b.padi), ppNames(b).join(", "), C.driver(b.bookedById, b.bookedByName), C.driver(b.driverId, b.driverName), b.cleanerName || "", stageText(b),
@@ -13459,7 +13459,7 @@ $("dbDelete").onclick = async () => {
 // and shown in the same history panel as the vehicle master.
 const B_TRACKED = [
   ["status", "Stage", "stage"], ["no", "Booking no."], ["bookedOn", "Booked on", "date"], ["vehicleId", "Bus", "bus"], ["party", "Party name"], ["phone", "Phone", "mobile"],
-  ["address", "Address"], ["from", "Start date", "date"], ["to", "End date", "date"], ["days", "Total days"], ["places", "Places"], ["rentType", "Rent type", "rentType"],
+  ["address", "Pick-up place"], ["from", "Start date", "date"], ["to", "End date", "date"], ["days", "Total days"], ["places", "Places"], ["rentType", "Rent type", "rentType"],
   ["rate", "Rent per day", "inr"], ["rent", "Total rent", "inr"], ["rentNote", "Reason for the change in rent"], ["padi", "Driver padi from party", "inr"], ["partyPays", "Paid by the party"], ["remarks", "Remarks"],
   ["payments", "Payments"],
   ["driverName", "Driver"], ["cleanerName", "Cleaner"], ["padiPaid", "Driver padi (trip sheet)", "inr"], ["cleanerPadi", "Cleaner padi", "inr"], ["permit", "Permit expense", "inr"],
