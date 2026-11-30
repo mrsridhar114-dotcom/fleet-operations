@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-30b">
+<meta name="app-ver" content="2026-11-30c">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -14843,8 +14843,11 @@ $("bkTsPrint").onclick = () => { const b = ops.bookings.find(x => x.id === bkEdi
 // Driver advance tab: the same figures as the phone's Driver advance screen. It saves by itself (not with Save).
 let bkDa = null, bkDaTimer = 0, bkDaBusy = false;
 const bkDaCur = () => ops.bookings.find(x => x.id === bkEditId);
+// What the Driver advance tab shows: the trip sheet as it is on screen (other expenses, diesel and padi typed but not saved yet
+// are there to tick); saving the advance still works on the saved booking.
+const bkDaView = () => { const cur = bkDaCur(); return cur && (bkMode === "edit" || (bkMode === "trip" && bkTripEdit)) && !tripClosed(cur) ? tripFromForm(cur) : cur; };
 function bkAdvRender() {
-  const b = bkDaCur(); if (!b) { $("bkAdv").innerHTML = ""; return; }
+  const b = bkDaView(); if (!b) { $("bkAdv").innerHTML = ""; return; }
   const st = b.drvSettle, ed = canBookings && platformWrite && !tripClosed(b) && !st, dis = ed ? "" : " disabled";
   const v = bkDa ||= { amt: num(b.drvAdvance) ? String(num(b.drvAdvance)) : "", toll: !!b.drvAdvToll, off: drvCalc(b).off.slice() };
   const d = drvCalc(b, v), r = (l, val, cls = "", id = "") => `<div class="bkacr${cls}"><span>${l}</span><b${id ? ` id="${id}"` : ""}>${val}</b></div>`;
@@ -14860,9 +14863,11 @@ function bkAdvRender() {
     r("Total expenses", rs(d.spent), " tot", "bkDaSpent") + `</div></div>`;
 }
 function bkAdvNums() {
-  const b = bkDaCur(); if (!b || !bkDa) return; const d = drvCalc(b, bkDa);
+  const b = bkDaView(); if (!b || !bkDa) return; const d = drvCalc(b, bkDa);
   $("bkDaTot").textContent = rs(d.total); $("bkDaSpent").textContent = rs(d.spent); $("bkDaNet").textContent = rs(Math.abs(d.net));
   $("bkDaWho").textContent = d.net < 0 ? "Office pays the driver" : "Driver gives to office"; $("bkDaNetBox").classList.toggle("neg", d.net < 0); bkTabBadges(bkRead(), bkCalc(bkRead()));
+  // The settlement line (what the driver gave against what is due) follows the ticks at once.
+  const pb = $("bkAdv").querySelector("[data-dpbid]"); if (pb && !pb.contains(document.activeElement)) { const h = drvPartsHtml(b, d); if (pb.innerHTML !== h) pb.innerHTML = h; }
 }
 async function bkQuickSave(cur, next, action) {
   const c = bkCalc(next); next.due = c.due; next.received = c.received; next.balance = c.balance; next.expense = c.exp; next.profit = c.profit;
