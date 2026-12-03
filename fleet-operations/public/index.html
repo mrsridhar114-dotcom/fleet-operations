@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-11-30d">
+<meta name="app-ver" content="2026-12-03a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -18105,6 +18105,24 @@ function kPendPage(plate, list, t) {
     return y + z(10);
   }, t);
 }
+// "All trucks in one image": every ticked truck on one picture, each with its own heading and total, then the total for all.
+function kPendPageAll(groups, t) {
+  return rtPaint(K => {
+    const { P, IN, z } = K; let y = K.header(`${t.veh}: ${t.pendAllV}`, t.pendT, t.asOn(fmtDate(todayISO())));
+    const cols = [{ w: 150 }, { w: IN - 150 - 200 - 130 - 100 - 160 }, { w: 200 }, { w: 130 }, { w: 100, r: 1 }, { w: 160, r: 1 }];
+    groups.forEach(([plate, list]) => {
+      y = K.sect(`${plate} · ${t.pendSect} (${list.length})`, P, y);
+      y = K.table(P, y, cols, [{ cells: t.pendCols, bold: true, bg: K.head, right: [4, 5] },
+        ...list.map(x => { const d = kPendAge(x), old = d > K_PEND_OLD;
+          return { cells: [fmtShort(x.date), kPendWhat(x, t), x.drv || "—", t.notSet, String(d), nf(x.amt)], ...(old ? { bg: "#FBE4E2", color: K.red, bold: true } : { bg: "#FDF1DC", color: "#8A4B00" }) }; }),
+        { cells: ["", "", "", "", t.total, nf(list.reduce((a, x) => a + x.amt, 0))], bold: true, right: [4] }], 17) + z(14);
+    });
+    const all = groups.reduce((a, [, l]) => a + l.reduce((b, x) => b + x.amt, 0), 0);
+    y = K.table(P, y, [{ w: IN - 160 }, { w: 160, r: 1 }], [{ cells: [t.pendAll, nf(all)], bold: true, bg: K.head, right: [0, 1] }], 19);
+    if (groups.some(([, l]) => l.some(x => kPendAge(x) > K_PEND_OLD))) { K.txt(t.pendOld, P, y + z(24), { size: 14, color: K.red, bold: true }); y += z(30); }
+    return y + z(10);
+  }, t);
+}
 function kPendXlsx(groups, t) {
   const st = XL.S, sheets = [], co = (ws, put, veh) => { put("A1", RT_CO.name, st.title); ws.merges.push("A1:F1"); put("A2", RT_CO.addr, st.note); ws.merges.push("A2:F2");
     put("A3", veh, st.ttext); put("B3", t.pendT, st.ttext); put("C3", t.asOn(fmtDate(todayISO())), st.ttext); ws.merges.push("C3:F3"); };
@@ -18128,14 +18146,15 @@ function kPendOpen() {
   const all = kPendRows(); if (!all.length) { toast("No not-settled payments in the truck trip sheets."); return; }
   pbClose();
   const groups = [...all.reduce((m, x) => m.set(x.plate, [...(m.get(x.plate) || []), x]), new Map())];
-  let lang = "en", fmt = "jpg", urls = [], seq = 0; try { lang = localStorage.getItem("fleet-rtlang") === "ta" ? "ta" : "en"; fmt = localStorage.getItem("fleet-rtout") === "xlsx" ? "xlsx" : "jpg"; } catch {}
+  let lang = "en", fmt = "jpg", one = false, urls = [], seq = 0; try { lang = localStorage.getItem("fleet-rtlang") === "ta" ? "ta" : "en"; fmt = localStorage.getItem("fleet-rtout") === "xlsx" ? "xlsx" : "jpg"; one = localStorage.getItem("fleet-pendone") === "1"; } catch {}
   const name0 = "Truck pending payments", box = document.createElement("div"); box.id = "xpOutBox"; box.className = "askbox";
   box.innerHTML = `<div class="xodlg rtpdlg" role="dialog" aria-modal="true" aria-labelledby="xoHead"><header class="xohd"><h2 id="xoHead">🖨 Not settled payments · preview</h2><button type="button" class="btn mclose" data-xoclose>Close ✕</button></header>` +
     `<div class="xobody"><div class="xoleft"><label class="xotl">File name<input type="text" data-title maxlength="80" value="${esc(name0)}"></label>` +
     `<div class="xosub">Language</div><div class="xofmt" role="radiogroup"><button type="button" data-lang="en">English</button><button type="button" data-lang="ta" lang="ta">தமிழ்</button></div>` +
     `<div class="xosub">Save as</div><div class="xofmt" role="radiogroup"><button type="button" data-fmt="xlsx">📊 Excel</button><button type="button" data-fmt="jpg">🖼 Image</button></div>` +
+    `<div data-onebox><div class="xosub">Images</div><div class="xofmt" role="radiogroup" aria-label="Images"><button type="button" data-one="0">One per truck</button><button type="button" data-one="1">All trucks in one image</button></div></div>` +
     `<div class="xosub">Trucks</div><div class="rtsecs">${groups.map(([p, l]) => `<label class="dall"><input type="checkbox" data-trk="${esc(p)}" checked> <b>${esc(p)}</b> · ${rs(l.reduce((a, x) => a + x.amt, 0))}${(n => n ? ` · <span class="kpold">${n} over ${K_PEND_OLD} days</span>` : "")(l.filter(x => kPendAge(x) > K_PEND_OLD).length)}</label>`).join("")}</div>` +
-    `<p class="dnote">Every payment entered as not settled in the truck trip sheets (all trips, all years), as shown under ② Came to the owner. Received payments are left out. One picture for each truck, or one Excel file with a summary and a sheet for each truck.</p></div>` +
+    `<p class="dnote">Every payment entered as not settled in the truck trip sheets (all trips, all years), as shown under ② Came to the owner. Received payments are left out. One picture for each truck or all trucks in one picture, or one Excel file with a summary and a sheet for each truck.</p></div>` +
     `<div class="xoright rtpv"></div></div>` +
     `<footer class="xoft"><p class="err" data-xoerr></p><button type="button" class="btn dshare" aria-label="Share">${ICON_SHARE}<span>Share</span></button><button type="button" class="btn primary duesave">${ICON_DL}<span></span></button></footer></div>`;
   const fname = () => (box.querySelector("[data-title]").value.trim() || name0) + (lang === "ta" ? " Tamil" : "");
@@ -18145,20 +18164,23 @@ function kPendOpen() {
   const makeAll = async png => {
     await fonts(); const G = chosen();
     if (fmt === "xlsx") return [{ filename: pbName("xlsx", fname()), data: kPendXlsx(G, T()) }];
+    if (one && G.length > 1) return [{ filename: pbName(png ? "png" : "jpg", fname()), data: await toBlob(kPendPageAll(G, T()), png) }];
     const out = []; for (const [p, l] of G) out.push({ filename: pbName(png ? "png" : "jpg", `${fname()} ${p}`), data: await toBlob(kPendPage(p, l, T()), png) }); return out;
   };
   const draw = async () => {
     const k = ++seq, pv = box.querySelector(".rtpv"); pv.classList.add("busy"); await fonts(); if (k !== seq) return;
-    const G = chosen(), blobs = []; for (const [p, l] of G) blobs.push(await toBlob(kPendPage(p, l, T())));
+    const G = chosen(), all = one && G.length > 1, blobs = []; if (all) blobs.push(await toBlob(kPendPageAll(G, T()))); else for (const [p, l] of G) blobs.push(await toBlob(kPendPage(p, l, T())));
     if (k !== seq || !box.isConnected) return;
     urls.forEach(u => URL.revokeObjectURL(u)); urls = blobs.map(b => URL.createObjectURL(b)); pv.classList.remove("busy");
-    pv.innerHTML = urls.map((u, i) => `<figure><figcaption>${esc(G[i][0])}</figcaption><img src="${u}" alt="Not settled payments of ${esc(G[i][0])}"></figure>`).join("") || `<p class="sub">Tick a truck.</p>`;
+    const cap = i => all ? G.map(g => g[0]).join(" · ") : G[i][0];
+    pv.innerHTML = urls.map((u, i) => `<figure><figcaption>${esc(cap(i))}</figcaption><img src="${u}" alt="Not settled payments of ${esc(cap(i))}"></figure>`).join("") || `<p class="sub">Tick a truck.</p>`;
   };
   const sync = () => {
     box.querySelectorAll("[data-fmt]").forEach(b => b.setAttribute("aria-pressed", b.dataset.fmt === fmt));
     box.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
     const n = chosen().length, sv = box.querySelector(".duesave"); sv.disabled = !n; box.querySelector(".dshare").disabled = !n;
-    sv.lastChild.textContent = !n ? "Tick a truck" : fmt === "xlsx" ? "Save as Excel" : n > 1 ? `Save ${n} images` : "Save as image";
+    box.querySelectorAll("[data-one]").forEach(b => b.setAttribute("aria-pressed", b.dataset.one === (one ? "1" : "0"))); box.querySelector("[data-onebox]").hidden = fmt === "xlsx" || groups.length < 2;
+    sv.lastChild.textContent = !n ? "Tick a truck" : fmt === "xlsx" ? "Save as Excel" : n > 1 && !one ? `Save ${n} images` : "Save as image";
   };
   const close = () => { urls.forEach(u => URL.revokeObjectURL(u)); pbClose(); };
   box.addEventListener("change", e => { if (e.target.dataset.trk != null) { sync(); draw(); } });
@@ -18167,6 +18189,7 @@ function kPendOpen() {
     if (e.target === box || e.target.closest("[data-xoclose]")) { close(); return; }
     const b = e.target.closest("[data-fmt]"); if (b) { fmt = b.dataset.fmt; try { localStorage.setItem("fleet-rtout", fmt); } catch {} sync(); }
     const l = e.target.closest("[data-lang]"); if (l && l.dataset.lang !== lang) { lang = l.dataset.lang; try { localStorage.setItem("fleet-rtlang", lang); } catch {} sync(); draw(); }
+    const o = e.target.closest("[data-one]"); if (o && (o.dataset.one === "1") !== one) { one = o.dataset.one === "1"; try { localStorage.setItem("fleet-pendone", one ? "1" : "0"); } catch {} sync(); draw(); }
   });
   const saveAll = async (files, note) => { const dl = await auDownloads(); if (!dl) { toast("Saving files isn't available in this view."); return false; } for (const f of files) await dl.save(f); toast(note(files)); return true; };
   box.querySelector(".duesave").onclick = async ev => {
@@ -18177,7 +18200,7 @@ function kPendOpen() {
   };
   box.querySelector(".dshare").onclick = async ev => {
     const b = ev.currentTarget;
-    if (fmt === "xlsx" || chosen().length < 2) { pbShare(b, fmt, async png => (await makeAll(png))[0], fname()); return; }
+    if (fmt === "xlsx" || one || chosen().length < 2) { pbShare(b, fmt, async png => (await makeAll(png))[0], fname()); return; }
     let ok = false; try { ok = !!navigator.canShare?.({ files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] }); } catch {}
     if (ok) { popShare(b, () => makeAll(), fname()); return; }
     b.disabled = true;
@@ -19355,7 +19378,7 @@ const RT_T = {
     sum: ["Start date", "End date", "Total days", "Total rent", "Start km", "End km", "Total km", "Total diesel (L)", "Mileage (km/L)", "Vehicle balance"],
     fast: "FASTag", L: "L", gCash: "Diesel paid in cash (by the driver)", dslCols: ["Date", "Place", "Litres", "Rate / L", "Amount"], advPrev: "Advance from the previous trip", given: "Given to the driver", vbal: "Vehicle balance", vbalLoss: "Vehicle balance (loss)", rfuel: "Diesel for the whole round trip", pay: {}, giv: {},
     details: "TRIP DETAILS", sFast: "FASTag", sRec: "Payments received", sDsl: "Diesel fill-ups", sGiv: "Money given to the driver", dCols: ["Date", "Details", "Amount"], whole: "Whole round trip",
-    pendT: "NOT SETTLED PAYMENTS", pendSect: "Pending amount to owner", pendCols: ["Date", "Place", "Driver", "Status", "Days", "Amount"], pendOld: "Red: pending for more than 30 days.", pendOldH: "Over 30 days", pendAll: "Total for all trucks", asOn: d => `As on ${d}`, pendSum: "Summary", pendTruck: "Truck" },
+    pendT: "NOT SETTLED PAYMENTS", pendSect: "Pending amount to owner", pendCols: ["Date", "Place", "Driver", "Status", "Days", "Amount"], pendOld: "Red: pending for more than 30 days.", pendOldH: "Over 30 days", pendAll: "Total for all trucks", pendAllV: "All trucks", asOn: d => `As on ${d}`, pendSum: "Summary", pendTruck: "Truck" },
   ta: { font: "'Noto Sans Tamil', 'Nirmala UI', Latha, Arial, sans-serif", sheet: "பயணக் கணக்கு", summary: "பயணச் சுருக்கம்", veh: "வண்டி எண்", drv: "ஓட்டுநர்", loads: "லோடு விவரம்",
     cols: ["தேதி", "பயணம்", "வாடகை", "செலவு", "மீதம்"], total: "மொத்தம்", owner: "① முதலாளி பணம்", came: "② முதலாளிக்கு வந்தது", gFast: "ஃபாஸ்டேக்", gCard: "கார்டு மூலம் டீசல்",
     gGiv: "ஓட்டுநரிடம் கொடுத்தது", gBal: "வண்டி மீதம்", none: "இல்லை", nopay: "இன்னும் பணம் வரவில்லை", tot1: "மொத்தம் ①", tot2: "மொத்தம் ②", notSet: "நிலுவை", adv: "③ முன்பணம்",
@@ -19366,7 +19389,7 @@ const RT_T = {
     pay: { Cash: "ரொக்கம்", Card: "கார்டு", "Bank transfer": "வங்கி பரிமாற்றம்", Cheque: "காசோலை" },
     giv: { Advance: "முன்பணம்", "Sent during the trip": "பயணத்தின் போது அனுப்பியது", "Driver took": "ஓட்டுநர் எடுத்தது", "Diesel in cash": "டீசல் (ரொக்கம்)" },
     details: "பயண விவரம்", sFast: "ஃபாஸ்டேக்", sRec: "வந்த பணம்", sDsl: "டீசல் நிரப்பியது", sGiv: "ஓட்டுநரிடம் கொடுத்தது", dCols: ["தேதி", "விவரம்", "தொகை"], whole: "முழு சுற்றுப் பயணம்",
-    pendT: "நிலுவைத் தொகை", pendSect: "முதலாளிக்கு வர வேண்டிய பணம்", pendCols: ["தேதி", "இடம்", "ஓட்டுநர்", "நிலை", "நாட்கள்", "தொகை"], pendOld: "சிவப்பு: 30 நாட்களுக்கு மேல் நிலுவை.", pendOldH: "30 நாட்களுக்கு மேல்", pendAll: "எல்லா லாரிகளுக்கும் மொத்தம்", asOn: d => `${d} நிலவரப்படி`, pendSum: "சுருக்கம்", pendTruck: "லாரி" }
+    pendT: "நிலுவைத் தொகை", pendSect: "முதலாளிக்கு வர வேண்டிய பணம்", pendCols: ["தேதி", "இடம்", "ஓட்டுநர்", "நிலை", "நாட்கள்", "தொகை"], pendOld: "சிவப்பு: 30 நாட்களுக்கு மேல் நிலுவை.", pendOldH: "30 நாட்களுக்கு மேல்", pendAll: "எல்லா லாரிகளுக்கும் மொத்தம்", pendAllV: "எல்லா லாரிகளும்", asOn: d => `${d} நிலவரப்படி`, pendSum: "சுருக்கம்", pendTruck: "லாரி" }
 };
 // Tamil letters for the pictures: the Noto Sans Tamil font, loaded the first time it is needed.
 function rtTamilFont() {
