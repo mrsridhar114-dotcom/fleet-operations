@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-03c">
+<meta name="app-ver" content="2026-12-03d">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -10771,7 +10771,7 @@ const XL = (() => {
   const crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
   const enc = new TextEncoder();
-  function zip(files) {
+  function zip(files, type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") {
     const parts = [], central = []; let off = 0;
     for (const f of files) {
       const name = enc.encode(f.name), d = enc.encode(f.text), crc = crc32(d);
@@ -10787,7 +10787,7 @@ const XL = (() => {
     }
     const size = central.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
     e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
-    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type });
   }
   const x = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
   const col = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
@@ -10919,7 +10919,48 @@ const XL = (() => {
     ];
     return zip(files);
   }
-  return { S, sheet, put, build, names, col, idx };
+  // The same sheets as a Word file: one A4 portrait page per sheet, the cells as a table (merged cells kept, headings shaded,
+  // totals bold, cash lines red), dates and amounts as printed. Plain text, so it prints quickly on any printer.
+  function docx(sheets) {
+    const R = [S.red.text, S.red.int, S.red.date], plainT = [S.title, S.note], bold = [S.title, S.ttext, S.head, S.label, S.tint, S.sum, S.mint];
+    const val = c => { const v = c?.v; if (v == null || v === "") return ""; if (typeof v === "object" && v.d) return fmtShort(v.d); if (typeof v === "number") return c.s === S.dec ? nf(v, 2) : nf(v); return String(v); };
+    const right = c => typeof c?.v === "number";
+    const run = (t, c) => `<w:r><w:rPr>${bold.includes(c?.s) ? "<w:b/>" : ""}${R.includes(c?.s) ? '<w:color w:val="C00000"/>' : ""}<w:sz w:val="${c?.s === S.title ? 30 : 18}"/></w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+    const page = ws => {
+      const last = Math.max(0, ...Object.keys(ws.rows).flatMap(r => Object.keys(ws.rows[r]).map(Number)));
+      const span = {}; ws.merges.forEach(m => { const [a, b] = m.split(":"), r1 = +a.replace(/\D/g, ""), r2 = +b.replace(/\D/g, ""); if (r1 !== r2) return; span[`${r1}:${idx(a.replace(/\d/g, ""))}`] = idx(b.replace(/\d/g, "")) - idx(a.replace(/\d/g, "")) + 1; });
+      // Column widths from the longest text in each column (merged cells left out), stretched or shrunk to the page width.
+      const W = Array.from({ length: last + 1 }, (_, i) => Math.max(500, ...Object.keys(ws.rows).filter(r => ws.rows[r][i] && !span[`${r}:${i}`]).map(r => val(ws.rows[r][i]).length * (bold.includes(ws.rows[r][i].s) ? 105 : 95) + 160)));
+      // A merged cell (not the centred title lines) gets room for its text across the columns it covers.
+      Object.entries(span).forEach(([k, n]) => { const [r, c] = k.split(":").map(Number), cell = ws.rows[r]?.[c]; if (!cell || plainT.includes(cell.s)) return;
+        const need = val(cell).length * 105 + 160, have = W.slice(c, c + n).reduce((a, b) => a + b, 0); if (need > have) W[c + n - 1] += need - have; });
+      // Short columns (dates, amounts) keep their width; the long text columns share what is left of the page.
+      const fixed = W.filter(v => v <= 1400).reduce((a, b) => a + b, 0), flex = W.filter(v => v > 1400).reduce((a, b) => a + b, 0);
+      const w = flex && fixed < 10466 ? W.map(v => v <= 1400 ? v : Math.round(v * (10466 - fixed) / flex)) : W.map(v => Math.round(v * 10466 / (fixed + flex)));
+      const rows = Object.keys(ws.rows).map(Number).sort((a, b) => a - b), out = []; let prev = 0;
+      rows.forEach(r => {
+        for (let g = prev + 1; g < r && prev; g++) out.push(`<w:tr>${w.map(v => `<w:tc><w:tcPr><w:tcW w:w="${v}" w:type="dxa"/><w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="10"/></w:rPr><w:t></w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`);
+        prev = r; const cells = []; let c = 0;
+        while (c <= last) {
+          const cell = ws.rows[r][c], n = span[`${r}:${c}`] || 1, has = cell && !plainT.includes(cell.s);
+          const bd = has ? "" : '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>';
+          const shade = [S.head, S.label].includes(cell?.s) ? '<w:shd w:val="clear" w:color="auto" w:fill="E7EBF2"/>' : "";
+          const al = cell?.s === S.title || cell?.s === S.note ? "center" : right(cell) ? "right" : "left";
+          cells.push(`<w:tc><w:tcPr><w:tcW w:w="${w.slice(c, c + n).reduce((a, b) => a + b, 0)}" w:type="dxa"/>${n > 1 ? `<w:gridSpan w:val="${n}"/>` : ""}${bd}${shade}${right(cell) || (typeof cell?.v === "object" && cell?.v?.d) ? "<w:noWrap/>" : ""}<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20"/><w:jc w:val="${al}"/></w:pPr>${run(val(cell), cell)}</w:p></w:tc>`);
+          c += n;
+        }
+        out.push(`<w:tr>${cells.join("")}</w:tr>`);
+      });
+      return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="9AA3B5"/><w:left w:val="single" w:sz="4" w:color="9AA3B5"/><w:bottom w:val="single" w:sz="4" w:color="9AA3B5"/><w:right w:val="single" w:sz="4" w:color="9AA3B5"/><w:insideH w:val="single" w:sz="4" w:color="9AA3B5"/><w:insideV w:val="single" w:sz="4" w:color="9AA3B5"/></w:tblBorders><w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${w.map(v => `<w:gridCol w:w="${v}"/>`).join("")}</w:tblGrid>${out.join("")}</w:tbl>`;
+    };
+    const body = sheets.map((ws, i) => page(ws) + (i < sheets.length - 1 ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : "<w:p/>")).join("");
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    return zip([
+      { name: "[Content_Types].xml", text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
+      { name: "_rels/.rels", text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+      { name: "word/document.xml", text: doc }], "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  }
+  return { S, sheet, put, build, docx, names, col, idx };
 })();
 
 // Shared helpers for the exports, reading from a fresh copy of every record.
@@ -19523,8 +19564,10 @@ function rtPage2(r, S, t = RT_T.en) {
     return K.table(x, y, [{ w: 520 }, { w: 440, r: 1 }], rtSumRows(S, r, t).map(([l, v], i, a) => ({ cells: [l, String(v)], bold: i === a.length - 1, bg: i % 2 ? "#F6F7FA" : 0, color: i === a.length - 1 && S.bal < 0 ? [0, K.red] : 0 })), 30, 46);
   }, t, true);
 }
-// The same pages as Excel: sheet 1 the trip sheet, sheet 2 the summary.
-function rtSheetXlsx(r, S, sec, withSum, t = RT_T.en) {
+// The same pages as Excel (sheet 1 the trip sheet, sheet 2 the summary) or as Word (one page each, built from the same sheets).
+const rtSheetXlsx = (...a) => XL.build(rtSheets(...a));
+const rtSheetDocx = (...a) => XL.docx(rtSheets(...a));
+function rtSheets(r, S, sec, withSum, t = RT_T.en) {
   const st = XL.S, [veh, drv] = rtWho(r, S, t), sheets = [];
   const top = (ws, put, mid) => { put("A1", RT_CO.name, st.title); ws.merges.push("A1:G1"); put("A2", RT_CO.addr, st.note); ws.merges.push("A2:G2");
     put("A3", veh, st.ttext); ws.merges.push("A3:B3"); put("C3", mid, st.ttext); ws.merges.push("C3:E3"); put("F3", drv, st.ttext); ws.merges.push("F3:G3"); };
@@ -19562,7 +19605,7 @@ function rtSheetXlsx(r, S, sec, withSum, t = RT_T.en) {
       put(`B${5 + i}`, i < 2 ? { d: i ? S.endDate : S.startDate } : Number.isFinite(raw) ? raw : v, i < 2 ? st.date : Number.isFinite(raw) ? (Number.isInteger(raw) ? st.int : st.dec) : st.text); });
   }
   sheets.forEach(ws => ws.portrait = true); // printed on one A4 portrait page each
-  return XL.build(sheets);
+  return sheets;
 }
 $("rtPrint").insertAdjacentHTML("afterbegin", ICON_PRINT);
 $("rtPrint").onclick = () => { const r = rtGet(); if (r) rtPrintOpen(r); };
@@ -19712,16 +19755,16 @@ function rtPrintOpen(r) {
   pbClose();
   let lang = "en"; try { lang = localStorage.getItem("fleet-rtlang") === "ta" ? "ta" : "en"; } catch {}
   const SL = { en: rtCalcOf(r, "en"), ta: rtCalcOf(r, "ta") }, bus = vehicles.find(v => v.id === r.vehicleId), name0 = `${bus ? plateOf(bus) : ""} trip sheet ${fmtShort(r.from)}`;
-  let fmt = "jpg", urls = [], tmr = 0, seq = 0; try { fmt = localStorage.getItem("fleet-rtout") === "xlsx" ? "xlsx" : "jpg"; } catch {}
+  let fmt = "jpg", urls = [], tmr = 0, seq = 0; try { fmt = ["xlsx", "docx"].includes(localStorage.getItem("fleet-rtout")) ? localStorage.getItem("fleet-rtout") : "jpg"; } catch {}
   const box = document.createElement("div"); box.id = "xpOutBox"; box.className = "askbox";
   box.innerHTML = `<div class="xodlg rtpdlg" role="dialog" aria-modal="true" aria-labelledby="xoHead"><header class="xohd"><h2 id="xoHead">🖨 Print / download · preview</h2><button type="button" class="btn mclose" data-xoclose>Close ✕</button></header>` +
     `<div class="xobody"><div class="xoleft"><label class="xotl">File name<input type="text" data-title maxlength="80" value="${esc(name0)}"></label>` +
     `<div class="xosub">Language</div><div class="xofmt" role="radiogroup"><button type="button" data-lang="en">English</button><button type="button" data-lang="ta" lang="ta">தமிழ்</button></div>` +
-    `<div class="xosub">Save as</div><div class="xofmt" role="radiogroup"><button type="button" data-fmt="xlsx">📊 Excel</button><button type="button" data-fmt="jpg">🖼 Image</button></div>` +
+    `<div class="xosub">Save as</div><div class="xofmt" role="radiogroup"><button type="button" data-fmt="docx">📝 Word</button><button type="button" data-fmt="xlsx">📊 Excel</button><button type="button" data-fmt="jpg">🖼 Image</button></div>` +
     `<div class="xosub">Pages</div><label class="dall"><input type="checkbox" data-pg="1" checked> <b>Page 1 · Trip sheet</b></label>` +
     `<div class="rtsecs">${RT_SECS.map(([k, l]) => `<label class="dall"><input type="checkbox" data-sec="${k}" checked> ${l}</label>`).join("")}</div>` +
     `<label class="dall"><input type="checkbox" data-sec="sum" checked> <b>Page 2 · Trip summary</b></label>` +
-    `<p class="dnote">The preview shows the pages as they will be saved or shared: one image for each page, or one Excel file with a sheet for each page.</p></div>` +
+    `<p class="dnote">The preview shows the pages as they will be saved or shared: one image for each page, one Word file with a page for each (quick to print), or one Excel file with a sheet for each page.</p></div>` +
     `<div class="xoright rtpv"></div></div>` +
     `<footer class="xoft"><p class="err" data-xoerr></p><button type="button" class="btn dshare" aria-label="Share">${ICON_SHARE}<span>Share</span></button><button type="button" class="btn primary duesave">${ICON_DL}<span></span></button></footer></div>`;
   const fname = () => (box.querySelector("[data-title]").value.trim() || name0) + (lang === "ta" ? " Tamil" : "");
@@ -19733,6 +19776,7 @@ function rtPrintOpen(r) {
   const makeAll = async png => {
     await fonts();
     if (fmt === "xlsx") return [{ filename: pbName("xlsx", fname()), data: rtSheetXlsx(r, S(), secs(), secs().sum, T()) }];
+    if (fmt === "docx") return [{ filename: pbName("docx", fname()), data: rtSheetDocx(r, S(), secs(), secs().sum, T()) }];
     const P = pages(), out = [];
     for (const [i, p] of P.entries()) out.push({ filename: pbName(png ? "png" : "jpg", P.length > 1 ? `${fname()} page ${i + 1}` : fname()), data: await toBlob(p(), png) });
     return out;
@@ -19750,7 +19794,7 @@ function rtPrintOpen(r) {
     const on = RT_P1.filter(k => box.querySelector(`[data-sec="${k}"]`).checked).length, pg = box.querySelector("[data-pg]");
     pg.checked = on > 0; pg.indeterminate = on > 0 && on < RT_P1.length;
     const n = pages().length, sv = box.querySelector(".duesave"); sv.disabled = !n; box.querySelector(".dshare").disabled = !n;
-    sv.lastChild.textContent = !n ? "Choose a page" : fmt === "xlsx" ? "Save as Excel" : n > 1 ? "Save 2 images" : "Save as image";
+    sv.lastChild.textContent = !n ? "Choose a page" : fmt === "xlsx" ? "Save as Excel" : fmt === "docx" ? "Save as Word" : n > 1 ? "Save 2 images" : "Save as image";
   };
   const close = () => { urls.forEach(u => URL.revokeObjectURL(u)); pbClose(); };
   box.addEventListener("change", e => {
@@ -19773,7 +19817,7 @@ function rtPrintOpen(r) {
   // Share: one file goes the usual way; two images go to the share screen together, or are saved to attach.
   box.querySelector(".dshare").onclick = async ev => {
     const b = ev.currentTarget;
-    if (fmt === "xlsx" || pages().length < 2) { pbShare(b, fmt, async png => (await makeAll(png))[0], fname()); return; }
+    if (fmt === "xlsx" || fmt === "docx" || pages().length < 2) { pbShare(b, fmt, async png => (await makeAll(png))[0], fname()); return; }
     let ok = false; try { ok = !!navigator.canShare?.({ files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] }); } catch {}
     if (ok) { popShare(b, () => makeAll(), fname()); return; }
     b.disabled = true;
