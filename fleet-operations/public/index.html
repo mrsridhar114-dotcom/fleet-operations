@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-03b">
+<meta name="app-ver" content="2026-12-03c">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -10890,7 +10890,7 @@ const XL = (() => {
       (ws.lists.length ? `<dataValidations count="${ws.lists.length}">${ws.lists.map(l => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${l.ref}"><formula1>"${x(l.items.join(","))}"</formula1></dataValidation>`).join("")}</dataValidations>` : "") +
       // Links to another sheet in the file: { ref: "A5", sheet: "Summary" }
       (ws.links?.length ? `<hyperlinks>${ws.links.map(l => `<hyperlink ref="${l.ref}" location="${x(`'${l.sheet.replace(/'/g, "''")}'!A1`)}" display="${x(l.sheet)}"/>`).join("")}</hyperlinks>` : "") +
-      `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+      `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${ws.portrait ? "portrait" : "landscape"}" fitToWidth="1" fitToHeight="${ws.portrait ? 1 : 0}"/></worksheet>`;
   }
   // Sheet names as Excel allows them (no [ ] : * ? / \, 31 letters, each different); a sheet named here keeps its name in build.
   function names(sheets) {
@@ -19452,16 +19452,18 @@ function rtKit(g, k, t = RT_T.en) {
   return { W, P, IN, ink, z, txt, fitPx, rect, fill, hline, header, sect, table, red: "#B42318", head };
 }
 // Draws a page, then again with smaller text until it fits on one A4 page, as large as it can be. The border closes where the content ends.
-function rtPaint(fn, t = RT_T.en) {
-  const W = 1240, H = 1754, M = 28, room = H - 80; let k = 1, lo = null, hi = null, best = null;
+// a4: the truck trip sheet pages are always one whole A4 portrait page (1240 × 1754), the content made smaller until it fits,
+// so a print comes out upright and on one page; other pictures end just below their last section.
+function rtPaint(fn, t = RT_T.en, a4 = false) {
+  const W = 1240, H = 1754, M = 28, room = H - 80, kMin = a4 ? 0.3 : 0.55; let k = 1, lo = null, hi = null, best = null;
   for (let i = 0; i < 8; i++) {
     const cv = document.createElement("canvas"); cv.width = W; cv.height = 6000; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, cv.height);
     const K = rtKit(g, k, t), end = fn(K);
-    if (end <= room || k <= 0.55) { best = { cv, g, K, end }; lo = k; if (hi === null || hi - lo < 0.02) break; k = (lo + hi) / 2; }
-    else { hi = k; k = lo !== null ? (lo + hi) / 2 : Math.max(0.55, k * (room - 230) / (end - 230) * 0.98); }
+    if (end <= room || k <= kMin) { best = { cv, g, K, end }; lo = k; if (hi === null || hi - lo < 0.02) break; k = (lo + hi) / 2; }
+    else { hi = k; k = lo !== null ? (lo + hi) / 2 : Math.max(kMin, k * (room - 230) / (end - 230) * 0.98); }
   }
   // The page ends just below the last section, so only what is used gets printed.
-  const { cv, g, K, end } = best, h = Math.ceil(end + 24 + M);
+  const { cv, g, K, end } = best, h = a4 ? H : Math.ceil(end + 24 + M);
   g.strokeStyle = K.ink; g.lineWidth = 3; g.strokeRect(M, M, W - 2 * M, h - 2 * M);
   const out = document.createElement("canvas"); out.width = W; out.height = h; out.getContext("2d").drawImage(cv, 0, 0); return out;
 }
@@ -19512,14 +19514,14 @@ function rtPage1(r, S, sec, t = RT_T.en) {
       y += h + z(20);
     }
     return y;
-  }, t);
+  }, t, true);
 }
 function rtPage2(r, S, t = RT_T.en) {
   const [veh, drv] = rtWho(r, S, t);
   return rtPaint(K => {
     const y = K.header(null, t.summary, `${veh}     ${drv}`) + K.z(10), w = 960, x = (K.W - w) / 2;
     return K.table(x, y, [{ w: 520 }, { w: 440, r: 1 }], rtSumRows(S, r, t).map(([l, v], i, a) => ({ cells: [l, String(v)], bold: i === a.length - 1, bg: i % 2 ? "#F6F7FA" : 0, color: i === a.length - 1 && S.bal < 0 ? [0, K.red] : 0 })), 30, 46);
-  }, t);
+  }, t, true);
 }
 // The same pages as Excel: sheet 1 the trip sheet, sheet 2 the summary.
 function rtSheetXlsx(r, S, sec, withSum, t = RT_T.en) {
@@ -19559,6 +19561,7 @@ function rtSheetXlsx(r, S, sec, withSum, t = RT_T.en) {
     rtSumRows(S, r, t).forEach(([l, v], i) => { put(`A${5 + i}`, l, st.label); const raw = typeof v === "string" ? +v.replace(/,/g, "") : v;
       put(`B${5 + i}`, i < 2 ? { d: i ? S.endDate : S.startDate } : Number.isFinite(raw) ? raw : v, i < 2 ? st.date : Number.isFinite(raw) ? (Number.isInteger(raw) ? st.int : st.dec) : st.text); });
   }
+  sheets.forEach(ws => ws.portrait = true); // printed on one A4 portrait page each
   return XL.build(sheets);
 }
 $("rtPrint").insertAdjacentHTML("afterbegin", ICON_PRINT);
