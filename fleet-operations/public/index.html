@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-03e">
+<meta name="app-ver" content="2026-12-03f">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -19407,7 +19407,7 @@ function rtSumRows(S, r, t = RT_T.en) {
 function rtOdoNote(S) { return S.odoK.conv ? `<p class="sub rtodo">${odoExplain(S.odoK, S.startKm, S.endKm)}</p>` : ""; }
 // Drawing kit for one A4 page (1240 × 1754 px) at text scale k: the company header, a title line, tables whose text wraps
 // and whose figures shrink to fit their column, and the footer.
-function rtKit(g, k, t = RT_T.en) {
+function rtKit(g, k, t = RT_T.en, kp = k) {
   const F = t.font, W = 1240, P = 60, IN = W - 2 * P, ink = "#1B2A6B", line = "#C9CED8", head = "#EEF0F5", z = n => n * k;
   const font = (s, b) => { g.font = `${b ? 700 : 400} ${s}px ${F}`; };
   const txt = (t, x, y, o = {}) => { font(o.px || z(o.size || 16), o.bold); g.fillStyle = o.color || "#111"; g.textAlign = o.align || "left"; g.fillText(String(t), x, y); g.textAlign = "left"; };
@@ -19434,7 +19434,7 @@ function rtKit(g, k, t = RT_T.en) {
   const sect = (t, x, y) => { txt(t, x, y + z(18), { size: 17, bold: true, color: ink }); return y + z(28); };
   // cols: [{w, r}] (r: a figure, right-aligned); rows: {cells, bold, bg, color (one or per cell), right: [indexes of text cells to right-align]} or {group}.
   const table = (x, y, cols, rows, fs = 16, padY = 9) => {
-    const tw = cols.reduce((a, c) => a + c.w, 0), lh = z(fs * 1.25), pad = z(padY);
+    const tw = cols.reduce((a, c) => a + c.w, 0), lh = z(fs * 1.25), pad = padY * kp;
     rows.forEach(rw => {
       if (rw.group) { const h = z(26); fill(x, y, tw, h, head); rect(x, y, tw, h); txt(rw.group, x + 7, y + h - z(8), { size: 14, bold: true }); y += h; return; }
       const L = cols.map((c, i) => c.r ? [String(rw.cells[i] ?? "")] : wrap(rw.cells[i] ?? "", c.w - 14, fs, rw.bold));
@@ -19454,11 +19454,12 @@ function rtKit(g, k, t = RT_T.en) {
 // Draws a page, then again with smaller text until it fits on one A4 page, as large as it can be. The border closes where the content ends.
 // a4: the truck trip sheet pages are always one whole A4 portrait page (1240 × 1754), the content made smaller until it fits,
 // so a print comes out upright and on one page; other pictures end just below their last section.
-function rtPaint(fn, t = RT_T.en, a4 = false) {
-  const W = 1240, H = 1754, M = 28, room = H - 80, kMin = a4 ? 0.3 : 0.55; let k = 1, lo = null, hi = null, best = null;
+// big (the PDF's first page): letters up to 30% larger and table rows a little tighter, still one A4 portrait page.
+function rtPaint(fn, t = RT_T.en, a4 = false, big = false) {
+  const W = 1240, H = 1754, M = 28, room = H - 80, kMin = a4 ? 0.3 : 0.55; let k = big ? 1.3 : 1, lo = null, hi = null, best = null;
   for (let i = 0; i < 8; i++) {
     const cv = document.createElement("canvas"); cv.width = W; cv.height = 6000; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, cv.height);
-    const K = rtKit(g, k, t), end = fn(K);
+    const K = rtKit(g, k, t, big ? Math.min(k, 1) * 0.6 : k), end = fn(K);
     if (end <= room || k <= kMin) { best = { cv, g, K, end }; lo = k; if (hi === null || hi - lo < 0.02) break; k = (lo + hi) / 2; }
     else { hi = k; k = lo !== null ? (lo + hi) / 2 : Math.max(kMin, k * (room - 230) / (end - 230) * 0.98); }
   }
@@ -19468,7 +19469,7 @@ function rtPaint(fn, t = RT_T.en, a4 = false) {
   const out = document.createElement("canvas"); out.width = W; out.height = h; out.getContext("2d").drawImage(cv, 0, 0); return out;
 }
 const rtWho = (r, S, t = RT_T.en) => { const bus = vehicles.find(v => v.id === r.vehicleId); return [`${t.veh}: ${bus ? plateOf(bus) : "—"}`, `${t.drv}: ${S.drivers.join(", ") || "—"}`]; };
-function rtPage1(r, S, sec, t = RT_T.en) {
+function rtPage1(r, S, sec, t = RT_T.en, big = false) {
   const [veh, drv] = rtWho(r, S, t);
   return rtPaint(K => {
     const { P, IN, z, red } = K; let y = K.header(veh, t.sheet, drv);
@@ -19514,7 +19515,7 @@ function rtPage1(r, S, sec, t = RT_T.en) {
       y += h + z(20);
     }
     return y;
-  }, t, true);
+  }, t, true, big);
 }
 function rtPage2(r, S, t = RT_T.en) {
   const [veh, drv] = rtWho(r, S, t);
@@ -19721,13 +19722,13 @@ function rtPrintOpen(r) {
     `<div class="xosub">Pages</div><label class="dall"><input type="checkbox" data-pg="1" checked> <b>Page 1 · Trip sheet</b></label>` +
     `<div class="rtsecs">${RT_SECS.map(([k, l]) => `<label class="dall"><input type="checkbox" data-sec="${k}" checked> ${l}</label>`).join("")}</div>` +
     `<label class="dall"><input type="checkbox" data-sec="sum" checked> <b>Page 2 · Trip summary</b></label>` +
-    `<p class="dnote">The preview shows the pages as they will be saved or shared: one image for each page, one PDF with the same pages (prints quickly), or one Excel file with a sheet for each page.</p></div>` +
+    `<p class="dnote">The preview shows the pages as they will be saved or shared: one image for each page, one PDF with the same pages in larger letters (prints quickly), or one Excel file with a sheet for each page.</p></div>` +
     `<div class="xoright rtpv"></div></div>` +
     `<footer class="xoft"><p class="err" data-xoerr></p><button type="button" class="btn dshare" aria-label="Share">${ICON_SHARE}<span>Share</span></button><button type="button" class="btn primary duesave">${ICON_DL}<span></span></button></footer></div>`;
   const fname = () => (box.querySelector("[data-title]").value.trim() || name0) + (lang === "ta" ? " Tamil" : "");
   const secs = () => Object.fromEntries([...box.querySelectorAll("[data-sec]")].map(i => [i.dataset.sec, i.checked]));
   const T = () => RT_T[lang], S = () => SL[lang];
-  const pages = () => { const s = secs(), out = []; if (RT_P1.some(k => s[k])) out.push(() => rtPage1(r, S(), s, T())); if (s.sum) out.push(() => rtPage2(r, S(), T())); return out; };
+  const pages = () => { const s = secs(), out = []; if (RT_P1.some(k => s[k])) out.push(() => rtPage1(r, S(), s, T(), fmt === "pdf")); if (s.sum) out.push(() => rtPage2(r, S(), T())); return out; };
   const fonts = async () => { try { await document.fonts?.ready; } catch {} if (lang === "ta") await rtTamilFont(); };
   const toBlob = (cv, png) => new Promise((ok, fail) => cv.toBlob(b => b ? ok(b) : fail(new Error("image failed")), png ? "image/png" : "image/jpeg", 0.92));
   const makeAll = async png => {
@@ -19764,7 +19765,7 @@ function rtPrintOpen(r) {
   box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-title]")) e.preventDefault(); });
   box.addEventListener("click", e => {
     if (e.target === box || e.target.closest("[data-xoclose]")) { close(); return; }
-    const b = e.target.closest("[data-fmt]"); if (b) { fmt = b.dataset.fmt; try { localStorage.setItem("fleet-rtout", fmt); } catch {} sync(); }
+    const b = e.target.closest("[data-fmt]"); if (b && b.dataset.fmt !== fmt) { const was = fmt; fmt = b.dataset.fmt; try { localStorage.setItem("fleet-rtout", fmt); } catch {} sync(); if ((was === "pdf") !== (fmt === "pdf")) draw(); }
     const l = e.target.closest("[data-lang]"); if (l && l.dataset.lang !== lang) { lang = l.dataset.lang; try { localStorage.setItem("fleet-rtlang", lang); } catch {} sync(); draw(); }
   });
   const saveAll = async (files, note) => { const dl = await auDownloads(); if (!dl) { toast("Saving files isn't available in this view."); return false; } for (const f of files) await dl.save(f); toast(note(files)); return true; };
