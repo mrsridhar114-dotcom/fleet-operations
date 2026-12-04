@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-04a">
+<meta name="app-ver" content="2026-12-04b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -19399,11 +19399,11 @@ function rtTamilFont() {
   if (!document.getElementById("rtTaFont")) { const l = document.createElement("link"); l.id = "rtTaFont"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;700&display=swap"; document.head.append(l); }
   return Promise.race([Promise.all([document.fonts.load("400 20px 'Noto Sans Tamil'", "தமிழ்"), document.fonts.load("700 20px 'Noto Sans Tamil'", "தமிழ்")]), new Promise(ok => setTimeout(ok, 4000))]).catch(() => {});
 }
-// The trip summary lines, printed with the odometer km as entered: Total km is the meter km and the mileage is on it.
-// (The screen shows the actual km from the vehicle master.)
+// The trip summary lines. Start and end km are the meter readings as entered; Total km is the actual km and the
+// mileage is on it, the same as the Trip Sheet (Office) screen.
 function rtSumRows(S, r, t = RT_T.en) {
-  const rows = [fmtShort(S.startDate), fmtShort(S.endDate), S.days || "—", nf(r.rent), S.startKm || "—", S.endKm || "—", S.km ? nf(S.km) : "—", S.litres ? nf(S.litres, S.litres % 1 ? 2 : 0) : "—",
-    S.km && S.litres ? nf(S.km / S.litres, 2) : "—", rtSigned(S.bal)].map((v, i) => [t.sum[i], v]);
+  const rows = [fmtShort(S.startDate), fmtShort(S.endDate), S.days || "—", nf(r.rent), S.startKm || "—", S.endKm || "—", S.act ? nf(S.act) : "—", S.litres ? nf(S.litres, S.litres % 1 ? 2 : 0) : "—",
+    S.act && S.litres ? nf(S.act / S.litres, 2) : "—", rtSigned(S.bal)].map((v, i) => [t.sum[i], v]);
   return rows;
 }
 // Under the strip: how the actual km were worked out from the vehicle master's readings.
