@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-03f">
+<meta name="app-ver" content="2026-12-04a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -225,6 +225,7 @@ h2.sec { font-family: var(--display); font-weight: 700; font-size: 22px; margin:
 .qkf input.qkbigin { font-size: 22px; font-weight: 700; }
 .qk2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .qkseg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.qkseg.qk5 { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); } .qkseg.qk5 button { border-bottom: 1px solid var(--line); }
 .qkseg button { font: inherit; font-weight: 600; font-size: 13.5px; padding: 11px 2px; border: 0; background: var(--surface); color: var(--ink); cursor: pointer; } .qkseg button.on { background: var(--accent); color: #fff; }
 .qkexp { gap: 0; } .qkrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; } .qkrow:last-child { border-bottom: 0; } .qkrow > b { font-family: var(--mono); text-align: right; } .qktot b.neg { color: var(--danger); } .qkrow input { width: 140px; flex: none; }
 .qktot { display: flex; justify-content: space-between; align-items: center; background: var(--accent-soft); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; margin-top: 6px; } .qktot b { font: 700 16px var(--mono); }
@@ -1789,7 +1790,7 @@ html.bw-on, html.bw-on body { overflow: hidden; }
 .bwdays { min-width: 64px; height: 64px; padding: 0 6px; box-sizing: border-box; border-radius: 14px; background: var(--accent); color: var(--accent-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; } .bwdays b { font-size: 28px; } .bwdays span { font-size: 13px; font-weight: 600; }
 .bwsr > div:last-child { display: flex; flex-direction: column; gap: 2px; font-size: 19px; font-weight: 700; } .bwsr > div:last-child span { font-weight: 500; color: var(--muted); }
 .bwhalf { border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; } .bwhalf p { margin: 0; font-size: 17px; font-weight: 600; }
-.bwseg { display: grid; gap: 8px; } .bwseg.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bwseg.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .bwseg.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.bwseg { display: grid; gap: 8px; } .bwseg.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bwseg.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .bwseg.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .bwseg.c4.c5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .bwseg button, .bwchips button, .bwtels button { min-height: 50px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 17px var(--body); padding: 0 6px; cursor: pointer; }
 .bwseg button[aria-pressed="true"], .bwchips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .bwseg.c4 button { min-height: 46px; font-size: 15px; }
@@ -13530,7 +13531,9 @@ const bkExtras = b => (b?.extras || []).filter(x => num(x.amt) > 0);
 const bkExtraSum = b => bkExtras(b).reduce((a, x) => a + Math.round(num(x.amt)), 0);
 const PP_FIELD = { parking: "parking", route: "routeExp" };
 const BK_NUM = { bkRate: "rate", bkRent: "rent", bkPadi: "padi", bkStartKm: "startKm", bkEndKm: "endKm", ...BK_EXP };
-const PAY_MODES = ["Cash", "UPI", "Bank transfer", "Cheque"];
+const PAY_MODES = ["Cash", "UPI", "Bank transfer", "Cheque", "ATM Cash Deposit"];
+// Short button labels for the payment modes.
+const payBtnLbl = m => m === "Bank transfer" ? "Bank" : m === "ATM Cash Deposit" ? "ATM deposit" : m;
 let bMonth = todayISO().slice(0, 7), bSelA = "", bSelB = "", bkEditId = null, bkRentAdj = null, bkRentBase = 0, bkDaysTouched = false;
 // A booking waiting for approval already holds the bus, so two requests cannot take the same dates.
 const blocks = b => b.status === "draft" || b.status === "pending" || b.status === "booked" || b.status === "ontrip" || b.status === "completed";
@@ -14051,7 +14054,7 @@ function bwMoneyHtml() {
     `<small id="bwTotHint">${bwTotHint()}</small></label>` +
     `<label class="bwf1" id="bwRentNote"${bwBase() > 0 && bwRent() !== bwBase() ? "" : " hidden"}><span>Reason for the change <i>(if any)</i></span><input type="text" data-k="rentNote" maxlength="120" autocomplete="off" value="${esc(bw.rentNote || "")}" placeholder="e.g. Extra km, discount for a regular party"></label>` +
     `<div class="bwf1"><span>Advance received</span><div class="bwbox"><span class="bwin"><b>₹</b><input type="number" inputmode="numeric" min="0" data-k="adv" value="${esc(bw.adv)}" placeholder="Amount" aria-label="Advance amount"></span>` +
-    `<div class="bwseg c4" role="group" aria-label="Paid by">${PAY_MODES.map(m => `<button type="button" data-mode="${esc(m)}" aria-pressed="${bw.mode === m}">${m === "Bank transfer" ? "Bank" : esc(m)}</button>`).join("")}</div></div>` +
+    `<div class="bwseg c4 c5" role="group" aria-label="Paid by">${PAY_MODES.map(m => `<button type="button" data-mode="${esc(m)}" aria-pressed="${bw.mode === m}">${esc(payBtnLbl(m))}</button>`).join("")}</div></div>` +
     `<small>${num(bw.extraPaid) ? `First payment. Other payments (${rs(num(bw.extraPaid))}) are under Payments on the last step.` : "Leave it empty if no advance is paid yet. Payments can be added later."}</small></div>` +
     (bw.showRem ? `<label class="bwf1"><span>Remarks</span><textarea rows="2" data-k="remarks" maxlength="300">${esc(bw.remarks)}</textarea></label>` : `<button type="button" class="bwlink" data-bw="rem">+ Add remarks</button>`);
 }
@@ -14629,7 +14632,7 @@ async function savePayOnly() {
 const bwPaySheetHtml = () => { const s = bw.pay; return `<div class="twsheet" data-bw="paybg"><div role="dialog" aria-modal="true" aria-label="Add payment"><span class="twgrip" aria-hidden="true"></span><h3>Add payment</h3>` +
   `<div class="bw2"><label class="bwf1"><span>Amount</span><span class="bwin main"><b>₹</b><input type="number" inputmode="numeric" min="0" data-k="pay.amount" value="${esc(s.amount)}" aria-label="Amount"></span></label>` +
   `<label class="bwf1"><span>Date</span><span class="bwin"><input type="date" data-k="pay.date" value="${esc(s.date)}" aria-label="Date" style="font-size:17px"></span></label></div>` +
-  `<div class="bwseg c4" role="group" aria-label="Paid by">${PAY_MODES.map(m => `<button type="button" data-pmode="${esc(m)}" aria-pressed="${s.mode === m}">${m === "Bank transfer" ? "Bank" : esc(m)}</button>`).join("")}</div>` +
+  `<div class="bwseg c4 c5" role="group" aria-label="Paid by">${PAY_MODES.map(m => `<button type="button" data-pmode="${esc(m)}" aria-pressed="${s.mode === m}">${esc(payBtnLbl(m))}</button>`).join("")}</div>` +
   `<label class="bwf1"><input type="text" data-k="pay.note" maxlength="60" value="${esc(s.note)}" placeholder="Note (optional), e.g. 2nd payment" aria-label="Note"></label><span class="bwerr" id="bwPayErr"></span>` +
   `<div class="bwseg c2"><button type="button" data-bw="payclose">Cancel</button><button type="button" class="twsave" data-bw="paysave"${s.saving ? " disabled" : ""}>${s.saving ? "Saving…" : "Save payment"}</button></div></div></div>`; };
 function bwSyncPays(bk, force) {
@@ -17663,7 +17666,7 @@ function qkSheet() {
 }
 function qkForm() {
   const r = qkRound(), k = qk.scr, f = (l, h) => `<label class="qkf">${l}${h}</label>`, ip = (id, v = "", o = "") => `<input id="${id}" value="${esc(v)}" autocomplete="off" ${o}>`;
-  const seg = (key, opts) => `<div class="qkseg">${opts.map(o => `<button type="button" data-qkseg="${key}" data-v="${o}" class="${qk[key] === o ? "on" : ""}">${o}</button>`).join("")}</div>`;
+  const seg = (key, opts) => `<div class="qkseg${opts.length > 4 ? " qk5" : ""}">${opts.map(o => `<button type="button" data-qkseg="${key}" data-v="${o}" class="${qk[key] === o ? "on" : ""}">${o === "ATM Cash Deposit" ? "ATM deposit" : o}</button>`).join("")}</div>`;
   const cam = `<button type="button" class="qkcam" id="qkCam">📷 ${k === "dsl" ? "Photo of the bill" : "Photo of the slip"} (optional)</button>`;
   const head = { load: "New load", dsl: "Diesel fill", rec: "Payment received", giv: "Money to driver" }[k];
   let b = "";
@@ -18692,7 +18695,7 @@ async function rtSetLock(r, closing) {
   catch { toast("Couldn't save. Try again."); return false; }
 }
 // A payment received for a truck trip: date, description (the load by default), amount, how it was paid and whether it is settled.
-const LG_PAYBY = ["Bank transfer", "UPI", "Cash", "Cheque"];
+const LG_PAYBY = ["Bank transfer", "UPI", "Cash", "Cheque", "ATM Cash Deposit"];
 function payRow(p = {}) {
   const by = p.pay || "Bank transfer";
   return `<tr class="lgprow"><td data-l="Date"><input type="date" data-pd value="${esc(p.date || "")}" aria-label="Payment date"></td><td data-l="Description" class="wide"><input data-pdesc maxlength="120" value="${esc(p.desc || "")}" aria-label="Description"></td>` +
@@ -19386,7 +19389,7 @@ const RT_T = {
     sheets: ["பயணக் கணக்கு", "பயணச் சுருக்கம்"],
     sum: ["தொடக்க தேதி", "முடிவு தேதி", "மொத்த நாட்கள்", "மொத்த வாடகை", "தொடக்க கி.மீ", "முடிவு கி.மீ", "மொத்த கி.மீ", "மொத்த டீசல் (லி)", "மைலேஜ் (கி.மீ/லி)", "வண்டி மீதம்"],
     fast: "ஃபாஸ்டேக்", L: "லி", gCash: "ரொக்கமாக டீசல் (ஓட்டுநர் செலுத்தியது)", dslCols: ["தேதி", "இடம்", "லிட்டர்", "லிட்டர் விலை", "தொகை"], advPrev: "பயண முன்பணம்", given: "ஓட்டுநரிடம் கொடுத்தது", vbal: "வண்டி மீதம்", vbalLoss: "வண்டி நஷ்டம்", rfuel: "முழு சுற்றுப் பயணத்திற்கான டீசல்",
-    pay: { Cash: "ரொக்கம்", Card: "கார்டு", "Bank transfer": "வங்கி பரிமாற்றம்", Cheque: "காசோலை" },
+    pay: { Cash: "ரொக்கம்", Card: "கார்டு", "Bank transfer": "வங்கி பரிமாற்றம்", Cheque: "காசோலை", "ATM Cash Deposit": "ஏடிஎம் பண டெபாசிட்" },
     giv: { Advance: "முன்பணம்", "Sent during the trip": "பயணத்தின் போது அனுப்பியது", "Driver took": "ஓட்டுநர் எடுத்தது", "Diesel in cash": "டீசல் (ரொக்கம்)" },
     details: "பயண விவரம்", sFast: "ஃபாஸ்டேக்", sRec: "வந்த பணம்", sDsl: "டீசல் நிரப்பியது", sGiv: "ஓட்டுநரிடம் கொடுத்தது", dCols: ["தேதி", "விவரம்", "தொகை"], whole: "முழு சுற்றுப் பயணம்",
     pendT: "நிலுவைத் தொகை", pendSect: "முதலாளிக்கு வர வேண்டிய பணம்", pendCols: ["தேதி", "இடம்", "ஓட்டுநர்", "நிலை", "நாட்கள்", "தொகை"], pendOld: "சிவப்பு: 30 நாட்களுக்கு மேல் நிலுவை.", pendOldH: "30 நாட்களுக்கு மேல்", pendAll: "எல்லா லாரிகளுக்கும் மொத்தம்", asOn: d => `${d} நிலவரப்படி`, pendSum: "சுருக்கம்", pendTruck: "லாரி" }
