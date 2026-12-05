@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-04b">
+<meta name="app-ver" content="2026-12-05a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -11652,8 +11652,11 @@ function rsOpen(bus, date, admin = false) {
 function rsLoad() {
   if (!rsh || rsh.ready || !dayReady()) return;
   let d = rsDoc(rsh.bus, rsh.date); const ends = rsEnds(rsh.bus, rsh.date);
-  // A day the office already entered opens with what was entered, so it can be checked or corrected here.
-  const t = !d && winTrips().find(x => x.vehicleId === rsh.bus && x.date === rsh.date);
+  // A day that is in the trip sheet opens with what the trip sheet has (as the day list shows it), so a day entered or
+  // corrected on the computer is not typed again: over a phone draft or a sent-back sheet too, and over an approved
+  // sheet that was changed afterwards. A sheet waiting for the office still opens as the conductor sent it.
+  const t0 = winTrips().find(x => x.vehicleId === rsh.bus && x.date === rsh.date);
+  const t = t0 && (!d || d.status === "draft" || d.status === "rejected" || (d.status === "approved" && (!t0.fromSheet || rsDayState(rsh.bus, rsh.date, winTrips()).changed))) ? t0 : null;
   if (t) { const prev = rsPrevKm(rsh.bus, rsh.date), pay = { driver: t.driverPay, conductor: t.conductorPay, checker: t.checkerPay };
     d = { ...t, status: "approved", padi: pay, padiEd: Object.fromEntries(RS_ROLES.map(([k]) => [k, pay[k] != null])), dsl: { litres: t.litres, amount: t.fuelCost, pay: t.dieselPay || "Fuel card", place: t.dieselPlace || "" },
       exp: t.expList || EXP_CATS.filter(([k]) => num(t["ex_" + k])).map(([k, l]) => ({ name: l, amt: num(t["ex_" + k]) })).concat(unItemised(t) ? [{ name: "Other", amt: unItemised(t) }] : []),
