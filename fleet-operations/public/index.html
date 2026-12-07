@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-05a">
+<meta name="app-ver" content="2026-12-07a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -7476,7 +7476,9 @@ $("pdSave").onclick = async () => {
    Maintenance entry: what was done to a vehicle, entered on the phone in a few big steps; the km reading and the date come first.
    Maintenance summary: for each vehicle, the last time each job was done and when it is due again (km and an expected date).
    Records: "expenses", "maintLog" (one visit: vehicle, date, km and the jobs done) and "maintTypes" (service gaps, one record "gaps"). */
-const XP_CATS = ["Maintenance", "Mechanic Bill", "Spare parts", "Loan repayment", "Quarter tax", "Insurance", "Permit", "FC", "Salary", "Padi", "Parking Fee", "Room Rent", "Miscellaneous", "Other"];
+const XP_CATS = ["Maintenance", "Mechanic Bill", "Spare parts", "Tyres", "Electrical work", "Body work & painting", "Loan repayment", "Quarter tax", "Insurance", "Permit", "FC",
+  "RTO & paper work", "Fines", "GPS & camera SIM", "FASTag", "Fuel", "Salary", "Padi", "Food & tea", "Parking Fee", "Room Rent", "Association fees", "Office expenses", "Pooja & festival",
+  "Miscellaneous", "Other"];
 const XP_PAY = ["Cash", "GPay", "UPI", "Online transfer", "Cheque"];
 const xpCat = s => { const t = upText(s); return XP_CATS.find(c => c.toLowerCase() === t.toLowerCase()) || t; };
 const xpPay = s => { const t = upText(s).toLowerCase(); return t === "gpay" || t === "g pay" ? "GPay" : t === "upi" ? "UPI" : /online|neft|imps|rtgs|transfer/.test(t) ? "Online transfer" : t === "cash" ? "Cash" : /cheque|check/.test(t) ? "Cheque" : upText(s); };
@@ -9878,8 +9880,11 @@ const upTplTruck = () => { const t = vehicles.filter(v => /truck/i.test(v.type |
       r => ({ V: `IF(A${r}="","",SUM(I${r},K${r}:U${r}))`, W: `IF(A${r}="","",D${r}-V${r})`, AB: `IF(OR(Z${r}="",AA${r}=""),"",AA${r}-Z${r})` })); }); };
 const UP_TPL_XP = [["Date", 13, "date", UP_TPL_DATE], ["Description", 46, "txt", "What was paid for"], ["Vehicle Number", 17, "ctr", "The vehicle's number, e.g. TN23DK2277; leave empty for an office expense"],
   ["Category", 18, "ctr", "Pick from the list"], ["Payment Type", 16, "ctr", "Pick from the list"], ["Amount", 13, "int", "₹, without the ₹ sign"]];
-const upTplXp = () => [upTplSheet("Expenses", "Expenses", UP_TPL_XP, 1000, [["Total Amount", "F"]], () => ({}),
-  ws => ws.lists.push({ ref: "D5:D1004", items: XP_CATS }, { ref: "E5:E1004", items: XP_PAY }))];
+// The category list is too long for an Excel drop-down written inline, so the lists sit on their own sheet.
+const upTplXp = () => { const L = XL.sheet("Lists"), T = XL.S.tpl;
+  [["Category", XP_CATS], ["Payment Type", XP_PAY]].forEach(([h, items], i) => { const c = XL.col(i); XL.put(L, `${c}1`, h, T.head); items.forEach((v, k) => XL.put(L, `${c}${k + 2}`, v, T.txt)); L.widths[c] = 22; });
+  return [upTplSheet("Expenses", "Expenses", UP_TPL_XP, 1000, [["Total Amount", "F"]], () => ({}),
+    ws => ws.lists.push({ ref: "D5:D1004", range: `Lists!$A$2:$A$${XP_CATS.length + 1}` }, { ref: "E5:E1004", range: `Lists!$B$2:$B$${XP_PAY.length + 1}` })), L]; };
 const UP_TPL_HOW = {
   route: ["Fill one sheet a month; one row is one day. Leave a day's row empty when the bus did not run.", "Keep row 1 (month, year and bus) and the headings on row 4 as they are; the bus in row 1 is the bus for the whole month."],
   spare: ["Fill the sheet of the bus that did the trip; one row is one trip, from row 5.", "Keep the sheet name, row 1 (the bus number) and the headings on row 4 as they are."],
@@ -10026,7 +10031,7 @@ async function histRead(sheets, file, only = null) {
   const isXp = sh => /expense/i.test(sh.name) && histHead(sh.rows, h => h.some(x => /^date/.test(x)) && h.some(x => /desc/.test(x)) && h.some(x => /amount/.test(x))) >= 0;
   const isMt = sh => /maintenance/i.test(sh.name) && sh.rows.some(r => r?.some(c => /^maintenance type$/i.test(upText(c))));
   const kinds = sheets.map(sh => ({ sh, k: isMonth(sh) ? "route" : isTruck(sh) ? "truck" : isSpare(sh) ? "spare" : isXp(sh) ? "xp" : isMt(sh) ? "mt" : "other" }))
-    .filter(x => !/^how to fill$/i.test(x.sh.name.trim())).map(x => only && !only.includes(x.k) ? { ...x, k: x.k === "other" ? "other" : "skip" } : x);
+    .filter(x => !/^(how to fill|lists)$/i.test(x.sh.name.trim())).map(x => only && !only.includes(x.k) ? { ...x, k: x.k === "other" ? "other" : "skip" } : x);
   kinds.filter(x => x.k === "other").forEach(x => H.other.push(x.sh.name.trim()));
   const skip = kinds.filter(x => x.k === "skip").map(x => x.sh.name.trim());
   if (skip.length) issue("other", skip.join(", "), 0, `${skip.length === 1 ? "This sheet is" : "These sheets are"} of another kind and not read with this choice. To load them too, choose "${UP_KINDS.year.label}".`, true);
@@ -10887,8 +10892,8 @@ const XL = (() => {
     const cols = Object.keys(ws.widths).length ? `<cols>${Object.entries(ws.widths).map(([L, w]) => { const i = idx(L) + 1; return `<col min="${i}" max="${i}" width="${w}" customWidth="1"/>`; }).join("")}</cols>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${view}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData>` +
       (ws.merges.length ? `<mergeCells count="${ws.merges.length}">${ws.merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "") +
-      // Drop-down lists: { ref: "R2:R500", items: ["A", "B"] }
-      (ws.lists.length ? `<dataValidations count="${ws.lists.length}">${ws.lists.map(l => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${l.ref}"><formula1>"${x(l.items.join(","))}"</formula1></dataValidation>`).join("")}</dataValidations>` : "") +
+      // Drop-down lists: { ref: "R2:R500", items: ["A", "B"] }, or { ref, range: "Lists!$A$2:$A$30" } for a list too long to write inline.
+      (ws.lists.length ? `<dataValidations count="${ws.lists.length}">${ws.lists.map(l => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${l.ref}"><formula1>${l.range ? x(l.range) : `"${x(l.items.join(","))}"`}</formula1></dataValidation>`).join("")}</dataValidations>` : "") +
       // Links to another sheet in the file: { ref: "A5", sheet: "Summary" }
       (ws.links?.length ? `<hyperlinks>${ws.links.map(l => `<hyperlink ref="${l.ref}" location="${x(`'${l.sheet.replace(/'/g, "''")}'!A1`)}" display="${x(l.sheet)}"/>`).join("")}</hyperlinks>` : "") +
       `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${ws.portrait ? "portrait" : "landscape"}" fitToWidth="1" fitToHeight="${ws.portrait ? 1 : 0}"/></worksheet>`;
