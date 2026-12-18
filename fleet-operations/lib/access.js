@@ -33,7 +33,8 @@ const MOD_OF = {
   expenses: "expenses", // payments made for each vehicle
   expenseReqs: "expenses", // expenses an Expense entry person sends for the office's approval
   maintLog: "maintenance", maintTypes: "maintenance", // maintenance visits, and the service gaps
-  drvEntries: "trips" // a truck driver's load slips, diesel fills, payments and arrivals, checked by the office
+  drvEntries: "trips", // a truck driver's load slips, diesel fills, payments and arrivals, checked by the office
+  ticketRoutes: "trips", ticketTrips: "trips" // VBS Ticket: routes with stops and fares (office), and each bus trip's tickets
 };
 const HISTORY = /History$/;
 const AUDIT = ["auditLog", "auditSessions"];
@@ -118,6 +119,17 @@ export function canWrite(a, me, op, coll, id, prev, next, linkedClosed) {
       && (next.rejectReason || "") === (next.status === "rejected" ? prev?.rejectReason || "" : "") ? "" : no;
   }
 
+  // VBS Ticket: a conductor (Fill & submit) keeps his own trips. While a trip is open he sends it again as tickets are
+  // added: tickets already sent stay exactly as they were, except that a ticket may be voided (with its reason). A closed
+  // trip is final; only the note of whether it went into the trip sheet may be added. Routes and fares stay with the office.
+  if (coll === "ticketTrips" && a.trips === "update") {
+    if (op === "delete" || !next || next.byAcct !== me.id) return no;
+    if (!prev) return "";
+    if (prev.byAcct !== me.id) return no;
+    if (prev.status === "closed") return sameExcept(prev, next, ["sheet"]) ? "" : no;
+    return ticketsKept(prev.tk, next.tk) ? "" : no;
+  }
+
   // Spare bus trip sheet diesel: someone who fills in trip sheets may add, change and delete fills linked to a booking.
   if (coll === "fuelLog")
     return (a.tripsheets === "update" || a.tripsheets === "edit") && (op === "delete" ? !!prev?.bookingId : !!next?.bookingId && (!prev || prev.bookingId === next.bookingId)) ? "" : no;
@@ -148,6 +160,14 @@ export function canWrite(a, me, op, coll, id, prev, next, linkedClosed) {
   const m = MOD_OF[coll];
   if (!m) return no; // anything new is admin-only until a rule is added here
   return a[m] === "edit" ? "" : no;
+}
+
+// Each ticket is [no, time, from, to, full, half, student, luggage, amount, UPI, void reason, void time].
+function ticketsKept(p, n) {
+  if (!Array.isArray(n)) return false;
+  p = Array.isArray(p) ? p : [];
+  if (n.length < p.length) return false;
+  return p.every((t, i) => Array.isArray(n[i]) && JSON.stringify(t.slice(0, 10)) === JSON.stringify(n[i].slice(0, 10)) && (!t[10] || (t[10] === n[i][10] && t[11] === n[i][11])));
 }
 
 function bookingRule(a, me, op, prev, next) {
