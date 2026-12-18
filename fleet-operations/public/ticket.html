@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-18g">
+<meta name="app-ver" content="2026-12-18h">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -43,6 +43,8 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .dest{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .dest button{min-height:60px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:6px 4px;text-align:center;line-height:1.15}
 .dest button b{display:block;font-size:14px}.dest button small{display:block;font-size:12.5px;color:var(--mut);margin-top:3px}
+.dest button.nofare{background:repeating-linear-gradient(135deg,#f4f6f7 0 6px,#eceff1 6px 12px);color:var(--mut);border-style:dashed}.dest button.nofare small{color:#b3261e;font-weight:600}
+.nofaremsg{font-size:13px;color:#b3261e;margin-top:6px}
 .dest button[aria-pressed=true]{background:var(--dark);color:#fff;border-color:var(--dark)}.dest button[aria-pressed=true] small{color:#c9d0d6}
 .none{grid-column:1/-1;font-size:14px;color:var(--mut);padding:12px;background:#fff;border-radius:10px;border:1px dashed var(--line)}
 .pax{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -213,22 +215,22 @@ const office = () => S.mode === "alone" ? S.ownerOk : !!S.acc && (S.acc.admin ||
 const canTicket = () => S.mode === "alone" || !!S.acc && (S.acc.admin || S.acc.trips === "update" || S.acc.trips === "edit");
 
 /* ================= fares =================
-   A route's fare: the office's own figure for that pair of stops if one is set (the approved fare chart), otherwise
-   km × rate rounded up to the rupee, never below the minimum. Half: the set percentage of the full fare, rounded up. */
+   A route's fare is the office's figure for that pair of stops in the approved fare chart; there is no worked-out fare.
+   Half: the set percentage of the full fare, rounded up. */
 const kmOf = (r, a, b) => Math.abs(num(r.stops[a]?.km) - num(r.stops[b]?.km));
 const fareKey = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`;
-function fareOf(r, a, b) {
-  const o = r.fares?.[fareKey(a, b)]; if (o != null && o !== "" && num(o) > 0) return Math.round(num(o));
-  return Math.max(num(r.min) || 0, Math.ceil(kmOf(r, a, b) * (num(r.rate) || 0)));
-}
+// The fare comes only from the office's fare chart. A pair with no fare entered has no fare (null), and no ticket can be issued for it.
+function fareOf(r, a, b) { const o = r.fares?.[fareKey(a, b)]; return o != null && o !== "" && num(o) > 0 ? Math.round(num(o)) : null; }
 const halfOf = (r, f) => Math.ceil(f * (num(r.halfPct) || 50) / 100);
 const lugOf = r => Math.round(num(r.lug));
 const stuOf = r => Math.round(num(r.stuFare));
-function amountOf(r, a, b, c) { const f = fareOf(r, a, b); return c.full * f + c.half * halfOf(r, f) + c.stu * stuOf(r) + c.lug * lugOf(r); }
+function amountOf(r, a, b, c) { const f = fareOf(r, a, b); if (f == null) return 0; return c.full * f + c.half * halfOf(r, f) + c.stu * stuOf(r) + c.lug * lugOf(r); }
 const heads = c => c.full + c.half + c.stu;
 const stopName = (r, i) => S.ta ? (r.stops[i]?.ta || r.stops[i]?.n || "") : (r.stops[i]?.n || "");
-const SAMPLE_ROUTE = { name: "Vellore – Arakkonam", rate: 0.6, min: 5, lug: 10, halfPct: 50, stuFare: 0, fares: {},
+const SAMPLE_ROUTE = { name: "Vellore – Arakkonam", lug: 10, halfPct: 50, stuFare: 0, fares: {},
   stops: [["Vellore New Bus Stand", "வேலூர் புதிய பேருந்து நிலையம்", 0], ["Sathuvachari", "சத்துவாச்சாரி", 5], ["Rathinagiri", "ரத்தினகிரி", 14], ["Arcot", "ஆற்காடு", 24], ["Ranipet", "ராணிப்பேட்டை", 28], ["Walajapet", "வாலாஜாபேட்டை", 31], ["Thalangai", "தலங்கை", 41], ["Sholingur", "சோளிங்கர்", 50], ["Banavaram", "பாணாவரம்", 60], ["Arakkonam", "அரக்கோணம்", 72]].map(([n, ta, km]) => ({ n, ta, km })) };
+// Sample fares for the sample route only (about 60 paise a km, at least ₹5), so a new phone can try issuing tickets
+SAMPLE_ROUTE.stops.forEach((x, i) => SAMPLE_ROUTE.stops.forEach((y, j) => { if (j > i) SAMPLE_ROUTE.fares[`${i}-${j}`] = Math.max(5, Math.ceil((y.km - x.km) * 0.6)); }));
 
 /* ================= linked: Fleet Operations =================
    The site's sign-in and records come from /claude-shim.js, the same file Fleet Operations uses. */
@@ -345,6 +347,7 @@ const ahead = () => { const o = order(), p = o.indexOf(S.duty.at); return o.slic
 async function nextNo() { const m = S.machine; m.seq = (m.seq || 0) + 1; await kvSet("machine", m); return m.seq; }
 async function issue() {
   const d = S.duty, r = routeOf(d.routeId); if (!r || S.to == null) return;
+  if (fareOf(r, d.at, S.to) == null) { toast("Fare not entered for this stop. Ask the office."); S.to = null; paint(); return; }
   const seq = await nextNo(), at = new Date(), f = fareOf(r, d.at, S.to);
   const t = { id: `${S.machine.id}-${seq}`, seq, no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id, mode: S.mode,
     date: todayISO(), time: hm(at), at: at.toISOString(), busId: d.busId, busPlate: busOf(d.busId)?.plate || "", routeId: r.id, routeName: r.name, trip: d.trip, dir: d.dir,
@@ -603,13 +606,15 @@ function myConductor() {
 }
 function issueHtml(r) {
   const d = S.duty, o = order(), p = o.indexOf(d.at), A = ahead();
-  if (S.to != null && !A.includes(S.to)) S.to = null;
+  if (S.to != null && (!A.includes(S.to) || fareOf(r, d.at, S.to) == null)) S.to = null;
+  const noFare = A.filter(i => fareOf(r, d.at, i) == null).length;
   const f = S.to != null ? fareOf(r, d.at, S.to) : null, amt = S.to != null ? amountOf(r, d.at, S.to, S.cnt) : 0, h = heads(S.cnt);
   const price = k => f == null ? "" : k === "full" ? rs(f) : k === "half" ? rs(halfOf(r, f)) : k === "stu" ? rs(stuOf(r)) : rs(lugOf(r));
   return `<section><div class="lbl"><span>Bus is at · ஏறும் இடம்</span><button type="button" data-a="lang">${S.ta ? "English" : "தமிழ்"}</button></div>
     <div class="from"><button type="button" data-a="prev" aria-label="Previous stop"${p === 0 ? " disabled" : ""}>‹</button><div class="nm"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, d.at))}</b><span>${num(r.stops[d.at].km)} km on the route</span></div><button type="button" class="nx" data-a="next"${p >= o.length - 2 ? " disabled" : ""}>Next stop ›</button></div></section>
   <section><div class="lbl"><span>Going to · இறங்கும் இடம்</span><span>${f != null ? `${kmOf(r, d.at, S.to)} km · full ${rs(f)}` : ""}</span></div>
-    <div class="dest">${A.length ? A.map(i => `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${rs(fareOf(r, d.at, i))} · ${kmOf(r, d.at, i)} km</small></button>`).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div></section>
+    <div class="dest">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "Fare not entered"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${rs(fi)} · ${kmOf(r, d.at, i)} km</small></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div>
+  ${noFare ? `<p class="nofaremsg">${noFare === A.length ? "No fares entered from this stop." : `${noFare} stop${noFare > 1 ? "s have" : " has"} no fare entered.`} Ask the office to enter the fare in the route's fare chart.</p>` : ""}</section>
   <section><div class="lbl"><span>Passengers</span><button type="button" data-a="clr">Clear</button></div>
     <div class="pax">${PAX.map(([k, l, ta]) => `<div class="pc"><div class="n"><b>${l}</b><small>${price(k)}</small></div><button type="button" data-m="${k}" aria-label="One less ${l}">−</button><output aria-live="polite">${S.cnt[k]}</output><button type="button" data-p="${k}" aria-label="One more ${l}">+</button></div>`).join("")}</div></section>
   <div class="dock"><div class="seg" role="group" aria-label="Paid by">${["Cash", "UPI"].map(m => `<button type="button" data-pay="${m}" aria-pressed="${S.pay === m}">${m === "UPI" ? "UPI QR" : m}</button>`).join("")}</div>
@@ -697,7 +702,7 @@ function routesHtml() {
   const e = S.office.edit;
   if (e) return routeEditHtml(e);
   return `<div class="card"><h3>Routes</h3><p class="sub">A route is its stops in order with the km from the first stop, and its fares. The conductor's phone downloads them.</p>
-    <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${S.M.routes.map(r => `<div class="lg"><div class="i"><b>${esc(r.name)}</b><span>${r.stops.length} stops · ${num(r.stops.at(-1)?.km)} km · ₹${num(r.rate)}/km, min ${rs(num(r.min))}${Object.keys(r.fares || {}).length ? ` · ${Object.keys(r.fares).length} fixed fares` : ""}</span></div><button type="button" class="btn sm" data-redit="${esc(r.id)}">Edit</button></div>`).join("") || `<p class="sub">No routes yet.</p>`}</div>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${S.M.routes.map(r => `<div class="lg"><div class="i"><b>${esc(r.name)}</b><span>${r.stops.length} stops · ${num(r.stops.at(-1)?.km)} km · ${Object.keys(r.fares || {}).filter(k => +k.split("-")[1] < r.stops.length && r.fares[k] !== "").length} of ${r.stops.length * (r.stops.length - 1) / 2} fares entered</span></div><button type="button" class="btn sm" data-redit="${esc(r.id)}">Edit</button></div>`).join("") || `<p class="sub">No routes yet.</p>`}</div>
     <div class="row" style="margin-top:10px"><button type="button" class="btn dark" data-a="rnew">Add a route</button>${S.M.routes.some(r => r.name === SAMPLE_ROUTE.name) ? "" : `<button type="button" class="btn" data-a="rsample">Add the sample Vellore – Arakkonam route</button>`}</div></div>`;
 }
 function routeEditHtml(e) {
@@ -711,8 +716,7 @@ function routeEditHtml(e) {
     <div class="stophead" aria-hidden="true"><span>Stop name</span><span>Tamil name</span><span>km</span></div>
     <div class="stops" id="stopList">${e.stops.map((s, i) => `<div class="stop" data-row="${i}"><button type="button" class="grip" data-grip="${i}" aria-label="Move stop ${i + 1}, ${esc(s.n || "no name")}. Drag, or use the up and down arrow keys">⋮⋮</button><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button><span class="prl">On ticket</span><div class="pr"><input data-st="${i}:pn" value="${esc(s.pn || "")}" maxlength="30" placeholder="${esc(s.n || "Short name on ticket")}" aria-label="Stop ${i + 1} name printed on the ticket, in English"><input class="ta" data-st="${i}:pt" value="${esc(s.pt || "")}" maxlength="30" placeholder="${esc(s.ta || "டிக்கெட்டில் சிறு பெயர்")}" aria-label="Stop ${i + 1} name printed on the ticket, in Tamil"></div></div>`).join("")}</div>
     <button type="button" class="btn" data-a="sadd">Add a stop</button>
-    <div class="grid2"><label class="f" for="reRate">Rate per km (₹)<input id="reRate" inputmode="decimal" value="${esc(e.rate)}"></label><label class="f" for="reMin">Minimum fare (₹)<input id="reMin" inputmode="numeric" value="${esc(e.min)}"></label>
-      <label class="f" for="reHalf">Half ticket (% of full)<input id="reHalf" inputmode="numeric" value="${esc(e.halfPct ?? 50)}"></label><label class="f" for="reLug">Luggage per unit (₹)<input id="reLug" inputmode="numeric" value="${esc(e.lug)}"></label>
+    <div class="grid2"><label class="f" for="reHalf">Half ticket (% of full)<input id="reHalf" inputmode="numeric" value="${esc(e.halfPct ?? 50)}"></label><label class="f" for="reLug">Luggage per unit (₹)<input id="reLug" inputmode="numeric" value="${esc(e.lug)}"></label>
       <label class="f" for="reStu">Student fare (₹, 0 for a free pass)<input id="reStu" inputmode="numeric" value="${esc(e.stuFare ?? 0)}"></label></div>
     <div class="lbl" style="margin:4px 0 0"><span>Fare chart · type the approved fare for each pair. A blank box is a fare not entered yet${n >= 2 ? ` (<span id="fareCnt">${Object.keys(e.fares || {}).filter(k => +k.split("-")[1] < n && e.fares[k] !== "").length}</span> of ${n * (n - 1) / 2} entered)` : ""}</span></div>
     ${n >= 2 ? `<div class="scroll"><table class="fares"><thead><tr><th>From \\ To</th>${e.stops.slice(1).map(s => `<th>${esc(s.n)}</th>`).join("")}</tr></thead><tbody>${e.stops.slice(0, -1).map((s, i) => `<tr><th>${esc(s.n)}</th>${e.stops.slice(1).map((_, jj) => { const j = jj + 1; return j > i ? cell(i, j) : `<td class="x"></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
@@ -826,10 +830,10 @@ const XLSX = (() => {
 })();
 // The route being edited, as Excel: the route's details and every stop column, then the fare chart. Fixed fares are shaded yellow.
 function routeExcel(e) {
-  const S_ = XLSX.ST, n = e.stops.length, rate = num(e.rate), min = num(e.min);
+  const S_ = XLSX.ST, n = e.stops.length;
   const stops = { name: "Stops", widths: [6, 30, 32, 22, 24, 10], freeze: 0, rows: [
     [[`Route: ${e.name || "(no name)"}`, S_.title]], [[`Downloaded ${dmy(todayISO())}`, S_.note]], [],
-    ...[["Rate per km (₹)", rate, S_.dec], ["Minimum fare (₹)", min], ["Half ticket (% of full)", num(e.halfPct ?? 50)], ["Luggage per unit (₹)", num(e.lug)], ["Student fare (₹)", num(e.stuFare ?? 0)]]
+    ...[["Half ticket (% of full)", num(e.halfPct ?? 50)], ["Luggage per unit (₹)", num(e.lug)], ["Student fare (₹)", num(e.stuFare ?? 0)]]
       .map(([l, v, st = S_.num]) => [null, [l, S_.label], [v, st]]), [],
     ["No.", "Stop name", "Tamil name", "On ticket (English)", "On ticket (Tamil)", "km"].map(h => [h, S_.head]),
     ...e.stops.map((s, i) => [[i + 1, S_.num], [s.n || "", S_.text], [s.ta || "", S_.text], [s.pn || "", S_.text], [s.pt || "", S_.text], [String(s.km ?? "").trim() === "" ? "" : num(s.km), S_.dec]]),
@@ -849,7 +853,7 @@ document.addEventListener("click", async e => {
   try {
     if (D.a === "mode") { S.mode = D.v; await kvSet("mode", S.mode); if (S.mode) return boot(); paint(); return; }
     if (D.v) { S.view = D.v; paint(); return; }
-    if (D.to != null) { S.to = +D.to; if (!heads(S.cnt) && !S.cnt.lug) S.cnt.full = 1; paint(); return; }
+    if (D.to != null) { const r = routeOf(S.duty.routeId); if (!r || fareOf(r, S.duty.at, +D.to) == null) { toast("Fare not entered for this stop. Ask the office."); return; } S.to = +D.to; if (!heads(S.cnt) && !S.cnt.lug) S.cnt.full = 1; paint(); return; }
     if (D.p) { S.cnt[D.p]++; paint(); return; }
     if (D.m) { S.cnt[D.m] = Math.max(0, S.cnt[D.m] - 1); paint(); return; }
     if (D.pay) { S.pay = D.pay; paint(); return; }
@@ -879,7 +883,7 @@ document.addEventListener("click", async e => {
     else if (a === "office") { if (S.mode === "alone" && !S.ownerOk) return pinDialog(async () => { S.view = "office"; await officeLoad(); paint(); }); S.view = "office"; await officeLoad(); paint(); }
     else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
     else if (a === "switch") dialog(`<h2>Change how this phone works</h2><p class="sub">Now: ${esc(modeName())}. Tickets already on this phone stay here.</p><div class="choose"><button type="button" data-m2="linked"><b>Linked to Fleet Operations</b><span>Sign in with the Fleet Operations login.</span></button><button type="button" data-m2="alone"><b>Use on its own</b><span>This phone only.</span></button></div><button type="button" class="btn" data-x>Cancel</button>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelectorAll("[data-m2]").forEach(x => x.onclick = async () => { close(); if (x.dataset.m2 === S.mode) return; if (S.duty) { S.duty = null; await kvSet("duty", null); } await kvSet("mode", x.dataset.m2); location.reload(); }); });
-    else if (a === "rnew") { S.office.edit = { id: "r" + uid(), _new: true, name: "", stops: [{ n: "", ta: "", pn: "", pt: "", km: 0 }, { n: "", ta: "", pn: "", pt: "", km: "" }], rate: 0.6, min: 5, lug: 10, halfPct: 50, stuFare: 0, fares: {} }; paint(); }
+    else if (a === "rnew") { S.office.edit = { id: "r" + uid(), _new: true, name: "", stops: [{ n: "", ta: "", pn: "", pt: "", km: 0 }, { n: "", ta: "", pn: "", pt: "", km: "" }], lug: 10, halfPct: 50, stuFare: 0, fares: {} }; paint(); }
     else if (a === "rsample") { await saveRoute({ ...clone(SAMPLE_ROUTE), id: "r" + uid() }); toast("Sample route added. Check the km and fares."); paint(); }
     else if (a === "sadd") { readRoute(); S.office.edit.stops.push({ n: "", ta: "", pn: "", pt: "", km: "" }); paint(); }
     else if (a === "rcancel") { S.office.edit = null; paint(); }
@@ -936,7 +940,7 @@ document.addEventListener("keydown", e => {
 function readRoute() {
   const e = S.office.edit; if (!e || !$("reName")) return;
   routeRead = true; typed.clear(); // memory now holds what is on screen; a redraw must not read the rows again by position
-  e.name = $("reName").value; e.rate = $("reRate").value; e.min = $("reMin").value; e.halfPct = $("reHalf").value; e.lug = $("reLug").value; e.stuFare = $("reStu").value;
+  e.name = $("reName").value; e.halfPct = $("reHalf").value; e.lug = $("reLug").value; e.stuFare = $("reStu").value;
   document.querySelectorAll("[data-st]").forEach(i => { const [k, f] = i.dataset.st.split(":"); if (e.stops[+k]) e.stops[+k][f] = i.value; });
   const fares = {}; document.querySelectorAll("[data-fare]").forEach(i => { if (i.value.trim() !== "") fares[i.dataset.fare] = Math.round(num(i.value)); }); e.fares = fares;
 }
@@ -944,7 +948,6 @@ function routeProblem(r) {
   if (!r.name.trim()) return "Give the route a name.";
   if (r.stops.length < 2) return "A route needs at least two stops.";
   if (r.stops.some(s => !String(s.n).trim())) return "Every stop needs a name.";
-  if (!(num(r.rate) > 0) && !Object.keys(r.fares || {}).length) return "Set a rate per km, or type the fares in the chart.";
   return "";
 }
 document.addEventListener("submit", async e => {
@@ -955,7 +958,7 @@ document.addEventListener("submit", async e => {
       S.M.settings = { company: $("suCo").value.trim(), owner: "Owner", pinHash: await sha("vbs-ticket:" + pin) };
       S.M.buses = [{ id: "b" + uid(), plate: $("suBus").value.trim().toUpperCase() }];
       S.M.conductors = $("suCd").value.split("\n").map(x => x.trim()).filter(Boolean).map(name => ({ id: "c" + uid(), name, phone: "" }));
-      S.M.routes = [$("suRt").value === "sample" ? { ...clone(SAMPLE_ROUTE), id: "r" + uid() } : { id: "r" + uid(), name: "My route", stops: [{ n: "Start", ta: "", km: 0 }, { n: "End", ta: "", km: 10 }], rate: 0.6, min: 5, lug: 10, halfPct: 50, stuFare: 0, fares: {} }];
+      S.M.routes = [$("suRt").value === "sample" ? { ...clone(SAMPLE_ROUTE), id: "r" + uid() } : { id: "r" + uid(), name: "My route", stops: [{ n: "Start", ta: "", km: 0 }, { n: "End", ta: "", km: 10 }], lug: 10, halfPct: 50, stuFare: 0, fares: {} }];
       await saveMasters(); S.ownerOk = true; if ($("suRt").value !== "sample") { S.view = "office"; S.office.tab = "routes"; S.office.edit = clone(S.M.routes[0]); } paint(); return;
     }
     if (f.id === "dutyF") {
