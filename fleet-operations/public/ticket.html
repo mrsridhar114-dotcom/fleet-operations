@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-18f">
+<meta name="app-ver" content="2026-12-18g">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -528,7 +528,8 @@ function paint() { if (painting) return; painting = true; requestAnimationFrame(
 const typed = new Set();
 let routeRead = false; // true once the route on screen has been read into memory and not typed in since
 const boxKey = el => { if (!el?.matches?.("input,select,textarea") || !$("app").contains(el)) return ""; if (el.id) return "#" + CSS.escape(el.id); const a = [...el.attributes].find(x => x.name.startsWith("data-")); return a ? `[${a.name}="${CSS.escape(a.value)}"]` : ""; };
-document.addEventListener("input", e => { const k = boxKey(e.target); if (k) typed.add(k); if (e.target.closest?.("#stopList") || e.target.id?.startsWith("re") || e.target.dataset?.fare != null) routeRead = false; }, true);
+document.addEventListener("input", e => { const k = boxKey(e.target); if (k) typed.add(k);
+  if (e.target.dataset?.fare != null && $("fareCnt")) $("fareCnt").textContent = [...document.querySelectorAll("[data-fare]")].filter(i => i.value.trim() !== "").length; if (e.target.closest?.("#stopList") || e.target.id?.startsWith("re") || e.target.dataset?.fare != null) routeRead = false; }, true);
 document.addEventListener("click", e => { if (e.target.closest?.("button,[data-a]")) typed.clear(); }, true);
 document.addEventListener("submit", () => typed.clear(), true);
 function render() {
@@ -700,8 +701,9 @@ function routesHtml() {
     <div class="row" style="margin-top:10px"><button type="button" class="btn dark" data-a="rnew">Add a route</button>${S.M.routes.some(r => r.name === SAMPLE_ROUTE.name) ? "" : `<button type="button" class="btn" data-a="rsample">Add the sample Vellore – Arakkonam route</button>`}</div></div>`;
 }
 function routeEditHtml(e) {
-  const n = e.stops.length, cell = (i, j) => { const k = fareKey(i, j), ov = e.fares?.[k], calc = Math.max(num(e.min), Math.ceil(kmOf(e, i, j) * num(e.rate)));
-    return `<td><input class="${ov != null && ov !== "" ? "fov" : ""}" data-fare="${k}" inputmode="numeric" value="${esc(ov ?? "")}" placeholder="${calc}" aria-label="Fare ${esc(e.stops[i].n)} to ${esc(e.stops[j].n)}"></td>`; };
+  // The chart shows only the fares the office has entered; a blank box is a fare not entered yet
+  const n = e.stops.length, cell = (i, j) => { const k = fareKey(i, j), ov = e.fares?.[k];
+    return `<td><input class="${ov != null && ov !== "" ? "fov" : ""}" data-fare="${k}" inputmode="numeric" value="${esc(ov ?? "")}" aria-label="Fare ${esc(e.stops[i].n)} to ${esc(e.stops[j].n)}"></td>`; };
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${e._new ? "New route" : "Edit route"}</h3><button type="button" class="btn sm" data-a="rxl">Download Excel</button></div>
     <label class="f" for="reName">Route name<input id="reName" data-rid="${esc(e.id)}" value="${esc(e.name)}" maxlength="60"></label>
     <div class="lbl" style="margin:4px 0 0"><span>Stops in order · km from the first stop</span></div>
@@ -712,7 +714,7 @@ function routeEditHtml(e) {
     <div class="grid2"><label class="f" for="reRate">Rate per km (₹)<input id="reRate" inputmode="decimal" value="${esc(e.rate)}"></label><label class="f" for="reMin">Minimum fare (₹)<input id="reMin" inputmode="numeric" value="${esc(e.min)}"></label>
       <label class="f" for="reHalf">Half ticket (% of full)<input id="reHalf" inputmode="numeric" value="${esc(e.halfPct ?? 50)}"></label><label class="f" for="reLug">Luggage per unit (₹)<input id="reLug" inputmode="numeric" value="${esc(e.lug)}"></label>
       <label class="f" for="reStu">Student fare (₹, 0 for a free pass)<input id="reStu" inputmode="numeric" value="${esc(e.stuFare ?? 0)}"></label></div>
-    <div class="lbl" style="margin:4px 0 0"><span>Fare chart · type the approved fare where it differs; empty boxes use km × rate</span></div>
+    <div class="lbl" style="margin:4px 0 0"><span>Fare chart · type the approved fare for each pair. A blank box is a fare not entered yet${n >= 2 ? ` (<span id="fareCnt">${Object.keys(e.fares || {}).filter(k => +k.split("-")[1] < n && e.fares[k] !== "").length}</span> of ${n * (n - 1) / 2} entered)` : ""}</span></div>
     ${n >= 2 ? `<div class="scroll"><table class="fares"><thead><tr><th>From \\ To</th>${e.stops.slice(1).map(s => `<th>${esc(s.n)}</th>`).join("")}</tr></thead><tbody>${e.stops.slice(0, -1).map((s, i) => `<tr><th>${esc(s.n)}</th>${e.stops.slice(1).map((_, jj) => { const j = jj + 1; return j > i ? cell(i, j) : `<td class="x"></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
     <div id="reMsg"></div>
     <div class="row"><button type="button" class="btn" data-a="rcancel">Cancel</button><button type="button" class="btn red" data-a="rsave">Save route</button></div></div>`;
@@ -793,16 +795,16 @@ const XLSX = (() => {
   }
   const x = v => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
   const col = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-  // Styles: 0 plain, 1 title, 2 heading, 3 text, 4 number, 5 fixed fare, 6 label, 7 shaded empty, 8 note, 9 number with decimals
-  const ST = { title: 1, head: 2, text: 3, num: 4, fixed: 5, label: 6, none: 7, note: 8, dec: 9 };
+  // Styles: 0 plain, 1 title, 2 heading, 3 text, 4 number, 5 label, 6 shaded empty, 7 note, 8 number with decimals
+  const ST = { title: 1, head: 2, text: 3, num: 4, label: 5, none: 6, note: 7, dec: 8 };
   const xf = (nf, f, fl, b, al) => `<xf numFmtId="${nf}" fontId="${f}" fillId="${fl}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment ${al}/></xf>`;
   const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.##"/></numFmts>` +
     `<fonts count="4"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font><font><i/><sz val="10"/><color rgb="FF595959"/><name val="Calibri"/><family val="2"/></font></fonts>` +
-    `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills>` +
+    `<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills>` +
     `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>` +
-    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10">` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">` +
     [xf(0, 0, 0, 0, 'vertical="center"'), xf(0, 2, 0, 0, 'vertical="center"'), xf(0, 1, 2, 1, 'horizontal="center" vertical="center" wrapText="1"'), xf(0, 0, 0, 1, 'vertical="center"'), xf(1, 0, 0, 1, 'horizontal="right" vertical="center"'),
-     xf(1, 1, 3, 1, 'horizontal="right" vertical="center"'), xf(0, 1, 4, 1, 'vertical="center"'), xf(0, 0, 4, 1, 'vertical="center"'), xf(0, 3, 0, 0, 'vertical="center"'), xf(164, 0, 0, 1, 'horizontal="right" vertical="center"')].join("") +
+     xf(0, 1, 3, 1, 'vertical="center"'), xf(0, 0, 3, 1, 'vertical="center"'), xf(0, 3, 0, 0, 'vertical="center"'), xf(164, 0, 0, 1, 'horizontal="right" vertical="center"')].join("") +
     `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   function sheet({ rows, widths = [], freeze = 0 }) {
     const cols = widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` : "";
@@ -825,7 +827,6 @@ const XLSX = (() => {
 // The route being edited, as Excel: the route's details and every stop column, then the fare chart. Fixed fares are shaded yellow.
 function routeExcel(e) {
   const S_ = XLSX.ST, n = e.stops.length, rate = num(e.rate), min = num(e.min);
-  const calc = (i, j) => Math.max(min, Math.ceil(kmOf(e, i, j) * rate));
   const stops = { name: "Stops", widths: [6, 30, 32, 22, 24, 10], freeze: 0, rows: [
     [[`Route: ${e.name || "(no name)"}`, S_.title]], [[`Downloaded ${dmy(todayISO())}`, S_.note]], [],
     ...[["Rate per km (₹)", rate, S_.dec], ["Minimum fare (₹)", min], ["Half ticket (% of full)", num(e.halfPct ?? 50)], ["Luggage per unit (₹)", num(e.lug)], ["Student fare (₹)", num(e.stuFare ?? 0)]]
@@ -834,9 +835,9 @@ function routeExcel(e) {
     ...e.stops.map((s, i) => [[i + 1, S_.num], [s.n || "", S_.text], [s.ta || "", S_.text], [s.pn || "", S_.text], [s.pt || "", S_.text], [String(s.km ?? "").trim() === "" ? "" : num(s.km), S_.dec]]),
     [], [["On ticket: blank means the full stop name is printed.", S_.note]]] };
   const fares = { name: "Fare chart", widths: [26, ...e.stops.slice(1).map(() => 14)], rows: [
-    [[`Fare chart: ${e.name || "(no name)"}`, S_.title]], [["Yellow = fixed fare typed in the chart. Others = km × rate, at least the minimum fare.", S_.note]], [],
+    [[`Fare chart: ${e.name || "(no name)"}`, S_.title]], [["Only the fares entered in the chart are shown. A blank cell is a fare not entered yet.", S_.note]], [],
     [["From \\ To", S_.head], ...e.stops.slice(1).map(s => [s.n || "", S_.head])],
-    ...e.stops.slice(0, -1).map((s, i) => [[s.n || "", S_.label], ...e.stops.slice(1).map((_, jj) => { const j = jj + 1; if (j <= i) return ["", S_.none]; const ov = e.fares?.[fareKey(i, j)]; return ov != null && ov !== "" ? [num(ov), S_.fixed] : [calc(i, j), S_.num]; })])] };
+    ...e.stops.slice(0, -1).map((s, i) => [[s.n || "", S_.label], ...e.stops.slice(1).map((_, jj) => { const j = jj + 1; if (j <= i) return ["", S_.none]; const ov = e.fares?.[fareKey(i, j)]; return ov != null && ov !== "" ? [num(ov), S_.num] : ["", S_.num]; })])] };
   return XLSX.build(n >= 2 ? [stops, fares] : [stops]);
 }
 function saveFile(name, text) { const b = text instanceof Blob ? text : new Blob([text], { type: "text/csv;charset=utf-8" }), u = URL.createObjectURL(b), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
