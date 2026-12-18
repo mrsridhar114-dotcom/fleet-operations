@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-18c">
+<meta name="app-ver" content="2026-12-18d">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -261,7 +261,12 @@ const shiftDay = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(
 let qSeq = 0;
 async function queue(item, now = false) { item.key = item.key || `${Date.now()}-${uid()}`; item.at = Date.now() * 1000 + (qSeq++ % 1000); await IDB.put("outbox", item); S.outbox = (await IDB.all("outbox").catch(() => [])).length; if (now) flush(); }
 let flushing = null;
-function flush() { if (S.mode !== "linked" || !S.db) return; flushing ||= doFlush().finally(() => { flushing = null; paint(); }); return flushing; }
+function flush() {
+  if (S.mode !== "linked" || !S.db) return;
+  const was = S.outbox + "|" + S.outErr; // redraw only when something on screen changed, so typing is not interrupted
+  flushing ||= doFlush().finally(() => { flushing = null; if (S.outbox + "|" + S.outErr !== was) paint(); });
+  return flushing;
+}
 async function doFlush() {
   const items = (await IDB.all("outbox")).sort((a, b) => a.at - b.at);
   S.outbox = items.length;
@@ -509,7 +514,24 @@ function topBar(title, sub, right = "") {
 }
 let painting = false;
 function paint() { if (painting) return; painting = true; requestAnimationFrame(() => { painting = false; render(); }); }
+/* Redraws come from sync and from the outbox as well as from taps. So that one arriving while someone types loses
+   nothing: the route being edited is read into memory first, and any box typed in since the last button tap or form
+   send gets its text, and the cursor, back if the same box is drawn again. */
+const typed = new Set();
+let routeRead = false; // true once the route on screen has been read into memory and not typed in since
+const boxKey = el => { if (!el?.matches?.("input,select,textarea") || !$("app").contains(el)) return ""; if (el.id) return "#" + CSS.escape(el.id); const a = [...el.attributes].find(x => x.name.startsWith("data-")); return a ? `[${a.name}="${CSS.escape(a.value)}"]` : ""; };
+document.addEventListener("input", e => { const k = boxKey(e.target); if (k) typed.add(k); if (e.target.closest?.("#stopList") || e.target.id?.startsWith("re") || e.target.dataset?.fare != null) routeRead = false; }, true);
+document.addEventListener("click", e => { if (e.target.closest?.("button,[data-a]")) typed.clear(); }, true);
+document.addEventListener("submit", () => typed.clear(), true);
 function render() {
+  if (S.office?.edit && $("reName")?.dataset.rid === S.office.edit.id && !routeRead) readRoute(); // only the route that is on screen
+  const keep = [...typed].map(k => { const el = document.querySelector(k); return el && [k, el.type === "checkbox" ? el.checked : el.value]; }).filter(Boolean);
+  const act = document.activeElement, ak = boxKey(act), sel = ak && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
+  drawScreen(); routeRead = false;
+  for (const [k, v] of keep) { const el = document.querySelector(k); if (!el) typed.delete(k); else if (el.type === "checkbox") el.checked = v; else if (el.value !== v) el.value = v; }
+  if (ak && document.activeElement !== document.querySelector(ak)) { const el = document.querySelector(ak); if (el) { el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(...sel); } catch {} } }
+}
+function drawScreen() {
   const app = $("app"); app.classList.toggle("wide", S.view === "office");
   if (!S.mode) return app.innerHTML = chooseHtml();
   if (S.mode === "linked" && !S.me) return app.innerHTML = `<div class="boot"><div><b style="font-size:22px">VBS Ticket</b><p class="sub">Signing in to Fleet Operations…</p></div></div>`;
@@ -673,7 +695,7 @@ function routeEditHtml(e) {
   const n = e.stops.length, cell = (i, j) => { const k = fareKey(i, j), ov = e.fares?.[k], calc = Math.max(num(e.min), Math.ceil(kmOf(e, i, j) * num(e.rate)));
     return `<td><input class="${ov != null && ov !== "" ? "fov" : ""}" data-fare="${k}" inputmode="numeric" value="${esc(ov ?? "")}" placeholder="${calc}" aria-label="Fare ${esc(e.stops[i].n)} to ${esc(e.stops[j].n)}"></td>`; };
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>${e._new ? "New route" : "Edit route"}</h3>
-    <label class="f" for="reName">Route name<input id="reName" value="${esc(e.name)}" maxlength="60"></label>
+    <label class="f" for="reName">Route name<input id="reName" data-rid="${esc(e.id)}" value="${esc(e.name)}" maxlength="60"></label>
     <div class="lbl" style="margin:4px 0 0"><span>Stops in order · km from the first stop</span></div>
     <p class="stophint">Drag ⋮⋮ to change the order (or tap it and use the arrow keys). Fixed fares move with their stops.</p>
     <div class="stops" id="stopList">${e.stops.map((s, i) => `<div class="stop" data-row="${i}"><button type="button" class="grip" data-grip="${i}" aria-label="Move stop ${i + 1}, ${esc(s.n || "no name")}. Drag, or use the up and down arrow keys">⋮⋮</button><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button></div>`).join("")}</div>
@@ -837,6 +859,7 @@ document.addEventListener("keydown", e => {
 });
 function readRoute() {
   const e = S.office.edit; if (!e || !$("reName")) return;
+  routeRead = true; typed.clear(); // memory now holds what is on screen; a redraw must not read the rows again by position
   e.name = $("reName").value; e.rate = $("reRate").value; e.min = $("reMin").value; e.halfPct = $("reHalf").value; e.lug = $("reLug").value; e.stuFare = $("reStu").value;
   document.querySelectorAll("[data-st]").forEach(i => { const [k, f] = i.dataset.st.split(":"); if (e.stops[+k]) e.stops[+k][f] = i.value; });
   const fares = {}; document.querySelectorAll("[data-fare]").forEach(i => { if (i.value.trim() !== "") fares[i.dataset.fare] = Math.round(num(i.value)); }); e.fares = fares;
