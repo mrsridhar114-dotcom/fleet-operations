@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-10a">
+<meta name="app-ver" content="2026-12-18a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -2475,6 +2475,9 @@ div.twcard { padding: 0; gap: 0; align-items: stretch; overflow: hidden; cursor:
           <li data-mod="trips" id="navTrips"><a class="nav" href="#trips" data-view="trips">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 0-8h-4a4 4 0 0 1 0-8h6"/></svg>
             Trip sheet<span class="badge" id="tsBadge" hidden></span></a></li>
+          <li id="navTicket" hidden><a class="nav" href="/ticket.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2.5a2.5 2.5 0 0 0 0 5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg>
+            Ticket machine</a></li>
           <li data-mod="trips" id="navTkRep"><a class="nav" href="#truck-profit" data-view="tkrep">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
             Truck profit</a></li>
@@ -4685,6 +4688,8 @@ function applyAccess() {
   // Trip sheet: route/truck trips, a conductor's own day sheets, or spare bus trip sheets. Route expenses and Padi calculation are for the office only.
   document.querySelectorAll(".paths li[data-mod]").forEach(li => li.hidden = li.id === "navTrips" ? (acc.trips === "none" || acc.trips === "driver") && (acc.tripsheets || "none") === "none" : li.dataset.mod === "trips" ? acc.trips === "none" || acc.trips === "update" || acc.trips === "driver" : acc[li.dataset.mod] === "none");
   $("navDrv").hidden = acc.trips !== "driver";
+  // VBS Ticket (the conductor's ticket machine, /ticket.html): conductors and the office.
+  $("navTicket").hidden = !(acc.trips === "update" || acc.trips === "edit");
   document.querySelectorAll(".paths .group").forEach(g => g.hidden = ![...g.querySelectorAll("li")].some(li => !li.hidden));
   const nm = rec?.name || me?.name || "";
   $("who").textContent = nm ? `${nm} · ${label}` : label;
@@ -11859,7 +11864,8 @@ function qsUsual() {
 }
 function qsColTotHtml() {
   const c = rsCol(), u = qsUsual(), off = u && c && (c < u.lo * 0.85 || c > u.hi * 1.15);
-  return `<div><span>Total collection</span>${u ? `<small>A usual ${u.day}: ${rs(u.lo)} – ${rs(u.hi)}</small>` : ""}${off ? `<small class="qswarn">${c < u.lo ? "Lower" : "Higher"} than usual. Check the amounts.</small>` : ""}</div><b>${rs(c)}</b>`;
+  const tk = rsDoc(rsh.bus, rsh.date)?.tkt, tkn = tk ? Object.keys(tk).filter(n => +n >= 1 && +n <= 5).sort() : [];
+  return `<div><span>Total collection</span>${tkn.length ? `<small>From the ticket machine: Trip ${tkn.join(", ")}</small>` : ""}${u ? `<small>A usual ${u.day}: ${rs(u.lo)} – ${rs(u.hi)}</small>` : ""}${off ? `<small class="qswarn">${c < u.lo ? "Lower" : "Higher"} than usual. Check the amounts.</small>` : ""}</div><b>${rs(c)}</b>`;
 }
 function qsKmTiles() {
   const s = num(rsh.startKm), e = num(rsh.endKm), lit = num(rsh.dsl.litres), K = s && e > s ? odoKm(vehicles.find(v => v.id === rsh.bus), "", s, rsh.date, e) : null;
@@ -12026,7 +12032,10 @@ function rsBuild(status) {
     out.collection = rsCol(); out.expense = rsExpTot(); out.balance = out.collection - out.expense;
   }
   if (rsh.remarks.trim()) out.remarks = rsh.remarks.trim();
-  ["by", "byName", "createdOn", "submittedOn", "submitCount", "rejectReason", "rejectedByName", "rejectedOn"].forEach(k => { if (d[k] != null) out[k] = d[k]; });
+  ["by", "byName", "createdOn", "submittedOn", "submitCount", "rejectReason", "rejectedByName", "rejectedOn", "tkt"].forEach(k => { if (d[k] != null) out[k] = d[k]; });
+  // Trips closed on the ticket machine (VBS Ticket) keep the machine's collection.
+  if (d.tkt && !rsh.notRun) { Object.entries(d.tkt).forEach(([n, x]) => { if (+n >= 1 && +n <= 5) out["s" + n] = Math.round(num(x.amt)); });
+    const sum = [1, 2, 3, 4, 5].reduce((a, i) => a + num(out["s" + i]), 0); if (out.collection != null && !num(rsh.colTot)) { out.collection = sum; out.balance = sum - num(out.expense); } }
   if (!out.by && !rsh.admin) { out.by = myUserId || ""; out.byName = whoAmI(); out.createdOn = todayISO(); }
   out.updatedOn = new Date().toISOString();
   return out;
@@ -12156,7 +12165,7 @@ function renderRsList() {
   const cur = today.slice(0, 7), ym = canTrips && rsYm && rsYm <= cur ? rsYm : cur, src = rsSrc(bus, ym);
   $("rsMonthBtn").dataset.ym = ym;
   $("rsHome").innerHTML = `<div class="rshome"><div class="rsbus"><span class="plate psv">${esc(plateOf(v))}</span>${rb.length > 1 ? `<select id="rsBusSel" aria-label="Bus">${rb.map(b => `<option value="${b.id}"${b.id === bus ? " selected" : ""}>${esc(plateOf(b))}</option>`).join("")}</select>` : ""}</div>` +
-    `</div>` + (canTrips ? rsMonthHtml(bus, ym, src) : "") + rsDaysHtml(bus, ym, src) +
+    `<a class="btn" href="/ticket.html?bus=${encodeURIComponent(bus || "")}" style="align-self:flex-start;text-decoration:none">Ticket machine</a></div>` + (canTrips ? rsMonthHtml(bus, ym, src) : "") + rsDaysHtml(bus, ym, src) +
     (canTrips ? `<section class="panel"><h2 class="sec">Sheets waiting for approval</h2>${rsWaitHtml()}</section>` : "");
 }
 // The days of a month as cards, latest first (the phone page, and Month view on the computer's Route bus screen).

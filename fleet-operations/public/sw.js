@@ -1,7 +1,9 @@
 // Fleet Operations service worker: lets Android install the site as an app, and opens it without signal.
 // The page and its runtime are kept from the last visit and refreshed from the network whenever there is signal.
 // Records and API calls are never cached here (the app keeps a driver's offline copy itself).
-const CACHE = "fo-shell-v1", SHELL = ["/", "/claude-shim.js", "/manifest.webmanifest", "/icon-192.png"];
+// VBS Ticket (/ticket.html) is a second app on the same site, with its own copy so it opens on a bus without signal.
+const CACHE = "fo-shell-v2", SHELL = ["/", "/claude-shim.js", "/manifest.webmanifest", "/icon-192.png", "/ticket.html", "/ticket-qr.js", "/ticket.webmanifest", "/ticket-icon-192.png"];
+const pageKey = u => u.pathname === "/ticket.html" ? "/ticket.html" : "/";
 const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fleet Operations</title>
 <body style="font-family:system-ui,sans-serif;background:#0a1f16;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px">
 <div><h1 style="font-size:22px">No internet connection</h1><p style="opacity:.8">Fleet Operations needs the internet the first time it is opened on this phone.<br>Check the connection and try again.</p>
@@ -20,6 +22,6 @@ async function fresh(req, key) {
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/") || u.pathname.startsWith("/_blob/")) return;
-  if (e.request.mode === "navigate") { e.respondWith(fresh(e.request, "/").catch(() => new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } }))); return; }
+  if (e.request.mode === "navigate") { e.respondWith(fresh(e.request, pageKey(u)).catch(() => new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } }))); return; }
   if (SHELL.includes(u.pathname)) e.respondWith(fresh(e.request, u.pathname));
 });
