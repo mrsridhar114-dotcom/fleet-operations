@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19a">
+<meta name="app-ver" content="2026-12-19b">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -85,6 +85,8 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .msg{font-size:14px;padding:10px 12px;border-radius:10px;background:#fff1da;color:#5c3300}
 .msg.ok{background:#e4f3e4;color:#14501e}.msg.bad{background:#fde4e2;color:#8a1209}
+.choice{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;font-weight:600;cursor:pointer}
+.choice input{width:20px;height:20px;margin:0;flex:none}.choice:has(input:checked){border-color:#c62828;background:#fff5f5}
 .diff{display:flex;flex-direction:column;gap:10px}.diff h4{margin:2px 0 0;font-size:14px}
 .diff ul{margin:0;padding:6px 10px 6px 26px;max-height:28vh;overflow:auto;background:#f6f8f9;border-radius:10px;font-size:13.5px;line-height:1.45}
 .diff .add{color:#0b6b2f}.diff .chg{color:#8a5300}.diff .del{color:#b3261e}.diff .sumline{display:flex;flex-wrap:wrap;gap:6px}
@@ -1006,7 +1008,7 @@ document.addEventListener("click", async e => {
     else if (a === "office") { if (S.mode === "alone" && !S.ownerOk) return pinDialog(async () => { S.view = "office"; await officeLoad(); paint(); }); S.view = "office"; await officeLoad(); paint(); }
     else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
     else if (a === "switch") dialog(`<h2>Change how this phone works</h2><p class="sub">Now: ${esc(modeName())}. Tickets already on this phone stay here.</p><div class="choose"><button type="button" data-m2="linked"><b>Linked to Fleet Operations</b><span>Sign in with the Fleet Operations login.</span></button><button type="button" data-m2="alone"><b>Use on its own</b><span>This phone only.</span></button></div><button type="button" class="btn" data-x>Cancel</button>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelectorAll("[data-m2]").forEach(x => x.onclick = async () => { close(); if (x.dataset.m2 === S.mode) return; if (S.duty) { S.duty = null; await kvSet("duty", null); } await kvSet("mode", x.dataset.m2); location.reload(); }); });
-    else if (a === "rnew") openRoute({ id: "r" + uid(), _new: true, name: "", stops: [{ n: "", ta: "", pn: "", pt: "", km: 0 }, { n: "", ta: "", pn: "", pt: "", km: "" }], lug: 10, halfPct: 50, stuFare: 0, fares: {} });
+    else if (a === "rnew") newRouteDialog();
     else if (a === "rsample") { await saveRoute({ ...clone(SAMPLE_ROUTE), id: "r" + uid() }); toast("Sample route added. Check the km and fares."); paint(); }
     else if (a === "sadd") { readRoute(); S.office.edit.stops.push({ n: "", ta: "", pn: "", pt: "", km: "" }); paint(); }
     else if (a === "rclose") { readRoute(); if (routeNorm(S.office.edit) === S.office.base) return closeRoute();
@@ -1066,6 +1068,41 @@ document.addEventListener("keydown", e => {
 // The route editor stays open after Save; Back or Close leaves it, asking first if there are changes not saved.
 const routeNorm = r => JSON.stringify([String(r.name || "").trim(), r.stops.map(s => [String(s.n || "").trim(), String(s.ta || "").trim(), String(s.pn || "").trim(), String(s.pt || "").trim(), String(s.km ?? "").trim() === "" ? "" : num(s.km)]),
   num(r.lug), num(r.halfPct ?? 50), num(r.stuFare ?? 0), Object.entries(r.fares || {}).filter(([, v]) => v !== "" && v != null).map(([k, v]) => [k, num(v)]).sort((a, b) => a[0] < b[0] ? -1 : 1)]);
+// "Add a route": a blank route, or an existing route copied as its return journey (stops reversed, fares kept for the same pairs)
+const blankRoute = () => ({ id: "r" + uid(), _new: true, name: "", stops: [{ n: "", ta: "", pn: "", pt: "", km: 0 }, { n: "", ta: "", pn: "", pt: "", km: "" }], lug: 10, halfPct: 50, stuFare: 0, fares: {} });
+function reversedName(name) {
+  const parts = String(name || "").split(/\s+[–—-]\s+|\s*[–—]\s*/).filter(Boolean);
+  let n = parts.length === 2 ? `${parts[1]} – ${parts[0]}` : `${name || "Route"} (return)`;
+  while (S.M.routes.some(r => r.name.trim().toLowerCase() === n.trim().toLowerCase())) n += " (copy)";
+  return n;
+}
+function returnRoute(src) {
+  const n = src.stops.length, last = src.stops[n - 1]?.km, haveLast = String(last ?? "").trim() !== "";
+  const stops = [...src.stops].reverse().map(x => ({ n: x.n, ta: x.ta || "", pn: x.pn || "", pt: x.pt || "",
+    km: haveLast && String(x.km ?? "").trim() !== "" ? Math.round((num(last) - num(x.km)) * 100) / 100 : "" })); // km counted from the new first stop
+  const fares = {};
+  for (const [k, v] of Object.entries(src.fares || {})) { if (v === "" || v == null) continue; const [i, j] = k.split("-").map(Number); if (i < n && j < n) fares[fareKey(n - 1 - i, n - 1 - j)] = v; }
+  return { id: "r" + uid(), _new: true, name: reversedName(src.name), stops, lug: src.lug ?? 10, halfPct: src.halfPct ?? 50, stuFare: src.stuFare ?? 0, fares };
+}
+function newRouteDialog() {
+  const rs_ = S.M.routes.filter(r => r.stops?.length >= 2);
+  if (!rs_.length) return openRoute(blankRoute());
+  const info = r => { const n = r.stops.length, f = Object.values(r.fares || {}).filter(v => v !== "" && v != null).length; return `${n} stops · ${f} fares · ${r.stops[0].n} → ${r.stops[n - 1].n}`; };
+  dialog(`<h2>Add a route</h2>
+    <label class="choice"><input type="radio" name="nrHow" value="blank" checked>Start a blank route</label>
+    <label class="choice"><input type="radio" name="nrHow" value="ret">Copy a route as its return journey</label>
+    <label class="f" for="nrSrc">Route to copy<select id="nrSrc" disabled>${rs_.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
+    <p class="sub" id="nrInfo" style="margin:0"></p>
+    <div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Continue</button></div>`,
+    (d, close) => {
+      const src = d.querySelector("#nrSrc"), how = () => d.querySelector("[name=nrHow]:checked").value, inf = d.querySelector("#nrInfo");
+      const show = () => { src.disabled = how() !== "ret"; const r = routeOf(src.value);
+        inf.textContent = how() === "ret" && r ? `${info(r)}. The copy runs ${r.stops.at(-1).n} → ${r.stops[0].n}, named “${reversedName(r.name)}”, with the same fares for the same stops and km counted from ${r.stops.at(-1).n}. You can change anything before saving.` : ""; };
+      d.addEventListener("change", show); show();
+      d.querySelector("[data-x]").onclick = close;
+      d.querySelector("[data-ok]").onclick = () => { close(); if (how() === "ret") { const r = routeOf(src.value); openRoute(returnRoute(r)); S.office.upMsg = `Copied from ${r.name}, reversed. Check it, then tap Save route.`; paint(); } else openRoute(blankRoute()); };
+    });
+}
 function openRoute(r) { S.office.edit = r; S.office.base = r._new ? "" : routeNorm(r); S.office.savedAt = ""; S.office.upMsg = ""; paint(); scrollTo(0, 0); }
 function closeRoute() { S.office.edit = null; S.office.base = ""; S.office.savedAt = ""; paint(); }
 function readRoute() {
