@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-18a">
+<meta name="app-ver" content="2026-12-18b">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -101,11 +101,16 @@ table.t tr[data-open]{cursor:pointer}
 .otabs button{height:42px;border-radius:21px;border:1px solid var(--line);background:#fff;padding:0 14px;font-weight:650;white-space:nowrap}
 .otabs button[aria-selected=true]{background:var(--dark);color:#fff;border-color:var(--dark)}
 .stops{display:flex;flex-direction:column;gap:6px}
-.stop{display:grid;grid-template-columns:28px minmax(0,1.3fr) minmax(0,1fr) 78px 40px 40px;gap:6px;align-items:center}
+.stop{display:grid;grid-template-columns:44px 24px minmax(0,1.3fr) minmax(0,1fr) 78px 44px;gap:6px;align-items:center;background:#f4f6f7;border-radius:10px;position:relative}
+.stop .grip{cursor:grab;touch-action:none;background:#fff;color:var(--mut);font-size:18px;letter-spacing:-2px;user-select:none;-webkit-user-select:none}
+.stop.dragging{z-index:3;box-shadow:0 10px 24px -8px rgba(0,0,0,.35);background:#fff;transition:none!important}
+.stop.dragging .grip{cursor:grabbing;background:var(--dark);color:#fff;border-color:var(--dark)}
+.stops.drag .stop:not(.dragging){transition:transform .15s}
+.stophint{font-size:12.5px;color:var(--mut);margin:-2px 0 2px}
 .stop input{height:44px;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:#fff;font-size:15px;width:100%}
 .stop .ix{font-size:13px;color:var(--mut);text-align:center}
 .stop button{height:44px;border-radius:9px;border:1px solid var(--line);background:var(--soft);font-weight:700}
-@media(max-width:480px){.stop{grid-template-columns:24px minmax(0,1fr) 70px 38px;}.stop .tai{grid-column:2/3}.stop .up{display:none}}
+@media(max-width:480px){.stop{grid-template-columns:44px minmax(0,1fr) 70px 44px;padding:4px 0}.stop .ix{display:none}.stop .tai{grid-column:2/3}}
 .fares{border-collapse:collapse;font-size:13px}
 .fares th,.fares td{border:1px solid var(--line);padding:2px;text-align:center;min-width:52px}
 .fares th{background:var(--soft);font-weight:650;padding:4px;max-width:90px;white-space:normal;line-height:1.15}
@@ -670,7 +675,8 @@ function routeEditHtml(e) {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>${e._new ? "New route" : "Edit route"}</h3>
     <label class="f" for="reName">Route name<input id="reName" value="${esc(e.name)}" maxlength="60"></label>
     <div class="lbl" style="margin:4px 0 0"><span>Stops in order · km from the first stop</span></div>
-    <div class="stops">${e.stops.map((s, i) => `<div class="stop"><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" class="up" data-sup="${i}" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button></div>`).join("")}</div>
+    <p class="stophint">Drag ⋮⋮ to change the order (or tap it and use the arrow keys). Fixed fares move with their stops.</p>
+    <div class="stops" id="stopList">${e.stops.map((s, i) => `<div class="stop" data-row="${i}"><button type="button" class="grip" data-grip="${i}" aria-label="Move stop ${i + 1}, ${esc(s.n || "no name")}. Drag, or use the up and down arrow keys">⋮⋮</button><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button></div>`).join("")}</div>
     <button type="button" class="btn" data-a="sadd">Add a stop</button>
     <div class="grid2"><label class="f" for="reRate">Rate per km (₹)<input id="reRate" inputmode="decimal" value="${esc(e.rate)}"></label><label class="f" for="reMin">Minimum fare (₹)<input id="reMin" inputmode="numeric" value="${esc(e.min)}"></label>
       <label class="f" for="reHalf">Half ticket (% of full)<input id="reHalf" inputmode="numeric" value="${esc(e.halfPct ?? 50)}"></label><label class="f" for="reLug">Luggage per unit (₹)<input id="reLug" inputmode="numeric" value="${esc(e.lug)}"></label>
@@ -756,8 +762,7 @@ document.addEventListener("click", async e => {
     if (D.otab) { S.office.tab = D.otab; S.office.edit = null; if (D.otab === "live") await officeLoad(); paint(); return; }
     if (D.open && !e.target.closest("button")) { S.office.open = S.office.open === D.open ? null : D.open; paint(); return; }
     if (D.redit) { S.office.edit = clone(routeOf(D.redit)); paint(); return; }
-    if (D.sdel != null) { readRoute(); S.office.edit.stops.splice(+D.sdel, 1); S.office.edit.fares = {}; paint(); return; }
-    if (D.sup != null) { readRoute(); const i = +D.sup, s = S.office.edit.stops; [s[i - 1], s[i]] = [s[i], s[i - 1]]; S.office.edit.fares = {}; paint(); return; }
+    if (D.sdel != null) { readRoute(); const i = +D.sdel, n = S.office.edit.stops.length; S.office.edit.stops.splice(i, 1); remapFares([...Array(n).keys()].map(k => k < i ? k : k > i ? k - 1 : -1)); paint(); return; }
     if (D.bdel) { S.M.buses = S.M.buses.filter(x => x.id !== D.bdel); await saveMasters(); paint(); return; }
     if (D.cdel) { S.M.conductors = S.M.conductors.filter(x => x.id !== D.cdel); await saveMasters(); paint(); return; }
     const a = D.a; if (!a) return;
@@ -786,6 +791,49 @@ document.addEventListener("click", async e => {
     else if (a === "cadd") { const v = $("newCd").value.trim(); if (v) { S.M.conductors.push({ id: "c" + uid(), name: v, phone: "" }); await saveMasters(); paint(); } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("Use 4 digits"); await saveSettings({ pinHash: await sha("vbs-ticket:" + v) }); toast("PIN changed"); paint(); }
   } catch (er) { console.error(er); toast(er?.message ? "Couldn't do that: " + er.message : "Something went wrong. Try again.", 4200); paint(); }
+});
+/* Reordering stops: the fixed fares (keyed by the pair of stop numbers) follow their stops. map[old] = new, -1 = removed. */
+function remapFares(map) {
+  const e = S.office.edit, out = {};
+  for (const [k, v] of Object.entries(e.fares || {})) { const [a, b] = k.split("-").map(Number), x = map[a], y = map[b]; if (x >= 0 && y >= 0 && x !== y) out[fareKey(x, y)] = v; }
+  e.fares = out;
+}
+function moveStop(from, to) {
+  const e = S.office.edit, n = e.stops.length; if (from === to || to < 0 || to >= n) return false;
+  const order = [...Array(n).keys()]; order.splice(to, 0, order.splice(from, 1)[0]); // order[new] = old
+  const map = []; order.forEach((old, nw) => map[old] = nw);
+  e.stops = order.map(i => e.stops[i]); remapFares(map); return true;
+}
+// Drag a stop by its ⋮⋮ handle (mouse or finger). The other rows slide out of the way; the page scrolls near its edges.
+// After a move the screen is drawn at once, so the next key press or drag reads the rows in their new order.
+let sd = null;
+document.addEventListener("pointerdown", e => {
+  const g = e.target.closest("[data-grip]"); if (!g || e.button > 0) return;
+  e.preventDefault(); readRoute();
+  const list = $("stopList"), rows = [...list.children], from = +g.dataset.grip;
+  sd = { from, to: from, rows, y0: e.pageY, tops: rows.map(r => r.getBoundingClientRect().top + scrollY), h: rows[from].getBoundingClientRect().height + 6, moved: false, id: e.pointerId };
+  try { g.setPointerCapture(e.pointerId); } catch {}
+  rows[from].classList.add("dragging"); list.classList.add("drag");
+});
+document.addEventListener("pointermove", e => {
+  if (!sd || e.pointerId !== sd.id) return;
+  const dy = e.pageY - sd.y0; if (Math.abs(dy) > 3) sd.moved = true;
+  sd.rows[sd.from].style.transform = `translateY(${dy}px)`;
+  const mid = sd.tops[sd.from] + sd.h / 2 + dy;
+  sd.to = sd.tops.filter((t, i) => i !== sd.from && t + sd.h / 2 < mid).length;
+  sd.rows.forEach((r, i) => { if (i === sd.from) return; r.style.transform = sd.from < sd.to && i > sd.from && i <= sd.to ? `translateY(${-sd.h}px)` : sd.to < sd.from && i >= sd.to && i < sd.from ? `translateY(${sd.h}px)` : ""; });
+  if (e.clientY < 70) scrollBy(0, -12); else if (e.clientY > innerHeight - 70) scrollBy(0, 12);
+});
+const sdEnd = e => {
+  if (!sd || e.pointerId !== sd.id) return; const { from, to, moved } = sd; sd = null;
+  if (moved && moveStop(from, to)) { render(); document.querySelector(`[data-grip="${to}"]`)?.focus(); }
+  else { document.querySelectorAll("#stopList .stop").forEach(r => { r.style.transform = ""; r.classList.remove("dragging"); }); $("stopList")?.classList.remove("drag"); }
+};
+document.addEventListener("pointerup", sdEnd); document.addEventListener("pointercancel", sdEnd);
+document.addEventListener("keydown", e => {
+  const g = e.target.closest?.("[data-grip]"); if (!g || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+  e.preventDefault(); readRoute(); const i = +g.dataset.grip, to = i + (e.key === "ArrowUp" ? -1 : 1);
+  if (moveStop(i, to)) { render(); document.querySelector(`[data-grip="${to}"]`)?.focus(); }
 });
 function readRoute() {
   const e = S.office.edit; if (!e || !$("reName")) return;
