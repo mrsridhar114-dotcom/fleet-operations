@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-18d">
+<meta name="app-ver" content="2026-12-18e">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -109,8 +109,13 @@ table.t tr[data-open]{cursor:pointer}
 .stophint{font-size:12.5px;color:var(--mut);margin:-2px 0 2px}
 .stop input{height:44px;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:#fff;font-size:15px;width:100%}
 .stop .ix{font-size:13px;color:var(--mut);text-align:center}
+.stop .pr{grid-column:3/5;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px}
+.stop .prl{grid-column:1/3;font-size:11.5px;line-height:1.15;color:var(--mut);text-align:right;padding-right:2px}
+.stop .pr input{background:#fbfcfc;border-style:dashed}
+.stophead{display:grid;grid-template-columns:44px 24px minmax(0,1.3fr) minmax(0,1fr) 78px 44px;gap:6px;font-size:12px;font-weight:700;color:var(--mut)}
+.stophead span:nth-child(1){grid-column:3}
 .stop button{height:44px;border-radius:9px;border:1px solid var(--line);background:var(--soft);font-weight:700}
-@media(max-width:480px){.stop{grid-template-columns:44px minmax(0,1fr) 70px 44px;padding:4px 0}.stop .ix{display:none}.stop .tai{grid-column:2/3}}
+@media(max-width:480px){.stop{grid-template-columns:44px minmax(0,1fr) 70px 44px;padding:4px 0}.stop .ix{display:none}.stop .tai{grid-column:2/3}.stop .prl{display:none}.stop .pr{grid-column:2/5;grid-template-columns:1fr 1fr}.stophead{display:none}}
 .fares{border-collapse:collapse;font-size:13px}
 .fares th,.fares td{border:1px solid var(--line);padding:2px;text-align:center;min-width:52px}
 .fares th{background:var(--soft);font-weight:650;padding:4px;max-width:90px;white-space:normal;line-height:1.15}
@@ -343,7 +348,8 @@ async function issue() {
   const seq = await nextNo(), at = new Date(), f = fareOf(r, d.at, S.to);
   const t = { id: `${S.machine.id}-${seq}`, seq, no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id, mode: S.mode,
     date: todayISO(), time: hm(at), at: at.toISOString(), busId: d.busId, busPlate: busOf(d.busId)?.plate || "", routeId: r.id, routeName: r.name, trip: d.trip, dir: d.dir,
-    from: d.at, to: S.to, fromName: r.stops[d.at].n, toName: r.stops[S.to].n, fromTa: r.stops[d.at].ta || "", toTa: r.stops[S.to].ta || "", km: kmOf(r, d.at, S.to),
+    from: d.at, to: S.to, fromName: r.stops[d.at].n, toName: r.stops[S.to].n, fromTa: r.stops[d.at].ta || "", toTa: r.stops[S.to].ta || "",
+    fromPr: r.stops[d.at].pn || "", toPr: r.stops[S.to].pn || "", fromPrTa: r.stops[d.at].pt || "", toPrTa: r.stops[S.to].pt || "", km: kmOf(r, d.at, S.to),
     cnt: { ...S.cnt }, fare: f, half: halfOf(r, f), stuFare: stuOf(r), lugRate: lugOf(r), amt: amountOf(r, d.at, S.to, S.cnt), pay: S.pay,
     conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.me?.id || "", byName: who(), void: null };
   await IDB.put("tickets", t);
@@ -451,9 +457,11 @@ function ticketLines(t, dup) {
   L.push(["", { pair: ["Ticket " + t.no, ""], size: 22, bold: true }]);
   L.push(["", { pair: [dmy(t.date), t.time + " · Trip " + t.trip], size: 22 }]);
   L.push(["", { rule: true }]);
-  L.push([t.fromName, { size: 24, bold: true }]); if (t.fromTa) L.push([t.fromTa, { size: 22, ta: true }]);
+  // The ticket prints the short names set in the route editor, where there are any
+  const fromTa = t.fromPrTa || t.fromTa, toTa = t.toPrTa || t.toTa;
+  L.push([t.fromPr || t.fromName, { size: 24, bold: true }]); if (fromTa) L.push([fromTa, { size: 22, ta: true }]);
   L.push([`↓ ${t.km} km`, { size: 20, align: "center" }]);
-  L.push([t.toName, { size: 24, bold: true }]); if (t.toTa) L.push([t.toTa, { size: 22, ta: true }]);
+  L.push([t.toPr || t.toName, { size: 24, bold: true }]); if (toTa) L.push([toTa, { size: 22, ta: true }]);
   L.push(["", { rule: true }]);
   [["full", "Full", t.fare], ["half", "Half", t.half], ["stu", "Student", t.stuFare], ["lug", "Luggage", t.lugRate]].forEach(([k, l, r]) => { if (t.cnt[k]) L.push(["", { pair: [`${l} ${t.cnt[k]} × ${r}`, String(t.cnt[k] * r)], size: 22 }]); });
   L.push(["", { rule: true }]);
@@ -697,8 +705,9 @@ function routeEditHtml(e) {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>${e._new ? "New route" : "Edit route"}</h3>
     <label class="f" for="reName">Route name<input id="reName" data-rid="${esc(e.id)}" value="${esc(e.name)}" maxlength="60"></label>
     <div class="lbl" style="margin:4px 0 0"><span>Stops in order · km from the first stop</span></div>
-    <p class="stophint">Drag ⋮⋮ to change the order (or tap it and use the arrow keys). Fixed fares move with their stops.</p>
-    <div class="stops" id="stopList">${e.stops.map((s, i) => `<div class="stop" data-row="${i}"><button type="button" class="grip" data-grip="${i}" aria-label="Move stop ${i + 1}, ${esc(s.n || "no name")}. Drag, or use the up and down arrow keys">⋮⋮</button><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button></div>`).join("")}</div>
+    <p class="stophint">Drag ⋮⋮ to change the order (or tap it and use the arrow keys). Fixed fares move with their stops. The dashed boxes under each stop are the names printed on the ticket, in English and Tamil. Leave one blank to print the full name shown faintly in it.</p>
+    <div class="stophead" aria-hidden="true"><span>Stop name</span><span>Tamil name</span><span>km</span></div>
+    <div class="stops" id="stopList">${e.stops.map((s, i) => `<div class="stop" data-row="${i}"><button type="button" class="grip" data-grip="${i}" aria-label="Move stop ${i + 1}, ${esc(s.n || "no name")}. Drag, or use the up and down arrow keys">⋮⋮</button><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button><span class="prl">On ticket</span><div class="pr"><input data-st="${i}:pn" value="${esc(s.pn || "")}" maxlength="30" placeholder="${esc(s.n || "Short name on ticket")}" aria-label="Stop ${i + 1} name printed on the ticket, in English"><input class="ta" data-st="${i}:pt" value="${esc(s.pt || "")}" maxlength="30" placeholder="${esc(s.ta || "டிக்கெட்டில் சிறு பெயர்")}" aria-label="Stop ${i + 1} name printed on the ticket, in Tamil"></div></div>`).join("")}</div>
     <button type="button" class="btn" data-a="sadd">Add a stop</button>
     <div class="grid2"><label class="f" for="reRate">Rate per km (₹)<input id="reRate" inputmode="decimal" value="${esc(e.rate)}"></label><label class="f" for="reMin">Minimum fare (₹)<input id="reMin" inputmode="numeric" value="${esc(e.min)}"></label>
       <label class="f" for="reHalf">Half ticket (% of full)<input id="reHalf" inputmode="numeric" value="${esc(e.halfPct ?? 50)}"></label><label class="f" for="reLug">Luggage per unit (₹)<input id="reLug" inputmode="numeric" value="${esc(e.lug)}"></label>
@@ -804,11 +813,11 @@ document.addEventListener("click", async e => {
     else if (a === "office") { if (S.mode === "alone" && !S.ownerOk) return pinDialog(async () => { S.view = "office"; await officeLoad(); paint(); }); S.view = "office"; await officeLoad(); paint(); }
     else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
     else if (a === "switch") dialog(`<h2>Change how this phone works</h2><p class="sub">Now: ${esc(modeName())}. Tickets already on this phone stay here.</p><div class="choose"><button type="button" data-m2="linked"><b>Linked to Fleet Operations</b><span>Sign in with the Fleet Operations login.</span></button><button type="button" data-m2="alone"><b>Use on its own</b><span>This phone only.</span></button></div><button type="button" class="btn" data-x>Cancel</button>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelectorAll("[data-m2]").forEach(x => x.onclick = async () => { close(); if (x.dataset.m2 === S.mode) return; if (S.duty) { S.duty = null; await kvSet("duty", null); } await kvSet("mode", x.dataset.m2); location.reload(); }); });
-    else if (a === "rnew") { S.office.edit = { id: "r" + uid(), _new: true, name: "", stops: [{ n: "", ta: "", km: 0 }, { n: "", ta: "", km: "" }], rate: 0.6, min: 5, lug: 10, halfPct: 50, stuFare: 0, fares: {} }; paint(); }
+    else if (a === "rnew") { S.office.edit = { id: "r" + uid(), _new: true, name: "", stops: [{ n: "", ta: "", pn: "", pt: "", km: 0 }, { n: "", ta: "", pn: "", pt: "", km: "" }], rate: 0.6, min: 5, lug: 10, halfPct: 50, stuFare: 0, fares: {} }; paint(); }
     else if (a === "rsample") { await saveRoute({ ...clone(SAMPLE_ROUTE), id: "r" + uid() }); toast("Sample route added. Check the km and fares."); paint(); }
-    else if (a === "sadd") { readRoute(); S.office.edit.stops.push({ n: "", ta: "", km: "" }); paint(); }
+    else if (a === "sadd") { readRoute(); S.office.edit.stops.push({ n: "", ta: "", pn: "", pt: "", km: "" }); paint(); }
     else if (a === "rcancel") { S.office.edit = null; paint(); }
-    else if (a === "rsave") { readRoute(); const r = S.office.edit, why = routeProblem(r); if (why) { $("reMsg").innerHTML = `<div class="msg bad">${esc(why)}</div>`; return; } delete r._new; r.stops = r.stops.map(s => ({ n: s.n.trim(), ta: (s.ta || "").trim(), km: num(s.km) })); b.disabled = true; await saveRoute(r); S.office.edit = null; toast("Route saved"); paint(); }
+    else if (a === "rsave") { readRoute(); const r = S.office.edit, why = routeProblem(r); if (why) { $("reMsg").innerHTML = `<div class="msg bad">${esc(why)}</div>`; return; } delete r._new; r.stops = r.stops.map(s => ({ n: s.n.trim(), ta: (s.ta || "").trim(), pn: (s.pn || "").trim(), pt: (s.pt || "").trim(), km: num(s.km) })); b.disabled = true; await saveRoute(r); S.office.edit = null; toast("Route saved"); paint(); }
     else if (a === "badd") { const v = $("newBus").value.trim().toUpperCase(); if (v) { S.M.buses.push({ id: "b" + uid(), plate: v }); await saveMasters(); paint(); } }
     else if (a === "cadd") { const v = $("newCd").value.trim(); if (v) { S.M.conductors.push({ id: "c" + uid(), name: v, phone: "" }); await saveMasters(); paint(); } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("Use 4 digits"); await saveSettings({ pinHash: await sha("vbs-ticket:" + v) }); toast("PIN changed"); paint(); }
