@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-18i">
+<meta name="app-ver" content="2026-12-19a">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -85,6 +85,10 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .msg{font-size:14px;padding:10px 12px;border-radius:10px;background:#fff1da;color:#5c3300}
 .msg.ok{background:#e4f3e4;color:#14501e}.msg.bad{background:#fde4e2;color:#8a1209}
+.diff{display:flex;flex-direction:column;gap:10px}.diff h4{margin:2px 0 0;font-size:14px}
+.diff ul{margin:0;padding:6px 10px 6px 26px;max-height:28vh;overflow:auto;background:#f6f8f9;border-radius:10px;font-size:13.5px;line-height:1.45}
+.diff .add{color:#0b6b2f}.diff .chg{color:#8a5300}.diff .del{color:#b3261e}.diff .sumline{display:flex;flex-wrap:wrap;gap:6px}
+.diff .chip{font-size:12.5px;font-weight:650;padding:3px 9px;border-radius:999px;background:#eef1f3}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;display:grid;place-items:end center;padding:0}
 .sheet{background:#fff;width:min(560px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px}
 .sheet h2{margin:0;font-size:19px}
@@ -723,9 +727,9 @@ function routeEditHtml(e) {
     <button type="button" class="btn" data-a="sadd">Add a stop</button>
     <div class="grid2"><label class="f" for="reHalf">Half ticket (% of full)<input id="reHalf" inputmode="numeric" value="${esc(e.halfPct ?? 50)}"></label><label class="f" for="reLug">Luggage per unit (₹)<input id="reLug" inputmode="numeric" value="${esc(e.lug)}"></label>
       <label class="f" for="reStu">Student fare (₹, 0 for a free pass)<input id="reStu" inputmode="numeric" value="${esc(e.stuFare ?? 0)}"></label></div>
-    <div class="lbl" style="margin:4px 0 0"><span>Fare chart · type the approved fare for each pair. A blank box is a fare not entered yet${n >= 2 ? ` (<span id="fareCnt">${Object.keys(e.fares || {}).filter(k => +k.split("-")[1] < n && e.fares[k] !== "").length}</span> of ${n * (n - 1) / 2} entered)` : ""}</span></div>
+    <div class="lbl" style="margin:4px 0 0;flex-wrap:wrap;gap:6px"><button type="button" class="btn sm" data-a="rup" style="order:2">Upload Excel</button><input type="file" id="fareFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><span>Fare chart · type the approved fare for each pair. A blank box is a fare not entered yet${n >= 2 ? ` (<span id="fareCnt">${Object.keys(e.fares || {}).filter(k => +k.split("-")[1] < n && e.fares[k] !== "").length}</span> of ${n * (n - 1) / 2} entered)` : ""}</span></div>
     ${n >= 2 ? `<div><table class="fares"><colgroup><col class="fc">${e.stops.slice(1).map(() => "<col>").join("")}</colgroup><thead><tr><th>From \\ To</th>${e.stops.slice(1).map(s => `<th title="${esc(s.n)}">${esc(s.pn || s.n)}</th>`).join("")}</tr></thead><tbody>${e.stops.slice(0, -1).map((s, i) => `<tr><th title="${esc(s.n)}">${esc(s.pn || s.n)}</th>${e.stops.slice(1).map((_, jj) => { const j = jj + 1; return j > i ? cell(i, j) : `<td class="x"></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
-    <div id="reMsg">${S.office.savedAt && routeNorm(e) === S.office.base ? `<div class="msg ok" id="reSaved">Saved at ${esc(S.office.savedAt)}. You can keep editing.</div>` : ""}</div>
+    <div id="reMsg">${S.office.savedAt && routeNorm(e) === S.office.base ? `<div class="msg ok" id="reSaved">Saved at ${esc(S.office.savedAt)}. You can keep editing.</div>` : S.office.upMsg && routeNorm(e) !== S.office.base ? `<div class="msg">${esc(S.office.upMsg)}</div>` : ""}</div>
     <div class="row"><button type="button" class="btn" data-a="rclose">Close</button><button type="button" class="btn red" data-a="rsave">Save route</button></div></div>`;
 }
 function settingsHtml() {
@@ -834,6 +838,120 @@ const XLSX = (() => {
   return { build, ST };
 })();
 // The route being edited, as Excel: the route's details and every stop column, then the fare chart. Fixed fares are shaded yellow.
+/* Reading an Excel (.xlsx) file in the browser: unzip (stored or deflate), then read each sheet's cells into rows. */
+async function readXlsx(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), dec = new TextDecoder();
+  let eocd = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("This is not an Excel (.xlsx) file.");
+  const files = {}; let p = dv.getUint32(eocd + 16, true);
+  for (let k = dv.getUint16(eocd + 10, true); k > 0; k--) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    files[dec.decode(buf.subarray(p + 46, p + 46 + nl))] = { method, csize, off }; p += 46 + nl + xl + cl;
+  }
+  const text = async name => { const f = files[name]; if (!f) return null;
+    const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true), raw = buf.subarray(start, start + f.csize);
+    if (f.method === 0) return dec.decode(raw);
+    if (f.method !== 8) throw new Error("This Excel file is packed in a way the app cannot read. Save it again in Excel and retry.");
+    return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); };
+  const xml = t => new DOMParser().parseFromString(t, "application/xml"), tags = (d, n) => [...d.getElementsByTagNameNS("*", n)];
+  const shared = (await text("xl/sharedStrings.xml")) ? tags(xml(await text("xl/sharedStrings.xml")), "si").map(si => tags(si, "t").map(t => t.textContent).join("")) : [];
+  const wb = xml(await text("xl/workbook.xml") || ""), rels = xml(await text("xl/_rels/workbook.xml.rels") || "<x/>");
+  const target = {}; for (const r of tags(rels, "Relationship")) target[r.getAttribute("Id")] = r.getAttribute("Target");
+  const out = {};
+  for (const sh of tags(wb, "sheet")) {
+    const rid = sh.getAttribute("r:id") || sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+    let t = target[rid] || ""; t = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, "");
+    const src = await text(t); if (!src) continue;
+    const rows = [];
+    for (const c of tags(xml(src), "c")) {
+      const ref = c.getAttribute("r") || "", m = ref.match(/^([A-Z]+)(\d+)$/); if (!m) continue;
+      const col = [...m[1]].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1, row = +m[2] - 1, ty = c.getAttribute("t");
+      const v = tags(c, "v")[0]?.textContent;
+      const val = ty === "s" ? shared[+v] ?? "" : ty === "inlineStr" ? tags(c, "t").map(x => x.textContent).join("") : ty === "str" || ty === "b" || ty === "e" ? v ?? "" : v == null ? "" : +v;
+      (rows[row] ||= [])[col] = val;
+    }
+    out[sh.getAttribute("name")] = rows;
+  }
+  return out;
+}
+const stopKey = n => String(n ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+// Finds the stops and the fare chart in a file laid out like the app's own Excel download
+function readFareBook(book) {
+  const cell = v => (v == null ? "" : String(v)).trim();
+  let stops = null, fares = [], bad = [], routeName = "", haveChart = false;
+  for (const rows of Object.values(book)) {
+    const title = cell(rows[0]?.[0]).match(/^Route:\s*(.+)$/i); if (title && !routeName) routeName = title[1].trim();
+    const hi = rows.findIndex(r => r?.some(v => /^stop name$/i.test(cell(v))));
+    if (hi >= 0 && !stops) {
+      const h = rows[hi].map(v => cell(v).toLowerCase()), col = re => h.findIndex(x => re.test(x));
+      const cN = col(/^stop name$/), cT = col(/^tamil name$/), cPE = col(/^on ticket \(english\)$/), cPT = col(/^on ticket \(tamil\)$/), cK = col(/^km$/);
+      stops = [];
+      for (const r of rows.slice(hi + 1)) { const n = cell(r?.[cN]); if (!n) break;
+        stops.push({ n, ta: cT >= 0 ? cell(r[cT]) : "", pn: cPE >= 0 ? cell(r[cPE]) : "", pt: cPT >= 0 ? cell(r[cPT]) : "", km: cK >= 0 ? cell(r[cK]) : "" }); }
+    }
+    const fi = rows.findIndex(r => /^from\s*\\\s*to$/i.test(cell(r?.[0])));
+    if (fi >= 0 && !haveChart) {
+      haveChart = true; const to = rows[fi].map(cell);
+      for (const r of rows.slice(fi + 1)) { const from = cell(r?.[0]); if (!from) continue;
+        for (let c = 1; c < to.length; c++) { if (!to[c]) continue; const v = r[c]; if (v == null || cell(v) === "") continue;
+          const nv = typeof v === "number" ? v : Number(cell(v).replace(/[₹,\s]/g, ""));
+          if (Number.isFinite(nv) && nv > 0) fares.push([from, to[c], Math.round(nv)]); else bad.push(`${from} → ${to[c]}: "${cell(v)}"`); } }
+      if (!stops) { const order = []; for (const r of rows.slice(fi + 1)) { const n = cell(r?.[0]); if (n && !order.some(x => stopKey(x) === stopKey(n))) order.push(n); }
+        for (const n of to.slice(1)) if (n && !order.some(x => stopKey(x) === stopKey(n))) order.push(n);
+        stops = order.map(n => ({ n, ta: "", pn: "", pt: "", km: "" })); }
+    }
+  }
+  if (!haveChart) throw new Error('No fare chart found. The file needs a sheet with "From \\ To" in column A, like the app\'s Excel download.');
+  return { stops, fares, bad, routeName };
+}
+// What the file would change on the screen. Stops are matched by name; the file's stop list and order win.
+function fareDiff(e, f) {
+  const cur = e.stops, byName = new Map(cur.map((s, i) => [stopKey(s.n), i])), out = { add: [], gone: [], fields: [], newF: [], chg: [], same: 0, kept: [], drop: [], bad: [...f.bad], moved: false, name: "" };
+  const stops = f.stops.map(fs => { const i = byName.get(stopKey(fs.n)); const s = i == null ? { n: fs.n, ta: "", pn: "", pt: "", km: "" } : { ...cur[i] };
+    if (i == null) out.add.push(fs.n);
+    for (const [k, label] of [["ta", "Tamil name"], ["pn", "On ticket (English)"], ["pt", "On ticket (Tamil)"], ["km", "km"]]) {
+      const v = String(fs[k] ?? "").trim(); if (v !== "" && v !== String(s[k] ?? "").trim()) { if (i != null) out.fields.push(`${fs.n}: ${label} ${String(s[k] ?? "").trim() || "(blank)"} → ${v}`); s[k] = k === "km" ? num(v) : v; } }
+    return s; });
+  const keyOfNew = new Map(stops.map((s, i) => [stopKey(s.n), i]));
+  for (const s of cur) if (stopKey(s.n) && !keyOfNew.has(stopKey(s.n))) out.gone.push(s.n); // empty rows of a new route are simply replaced
+  const common = cur.map(s => stopKey(s.n)).filter(k => keyOfNew.has(k)); out.moved = common.some((k, x) => x && keyOfNew.get(k) < keyOfNew.get(common[x - 1]));
+  const fares = {}, label = (i, j) => `${stops[i].n} → ${stops[j].n}`;
+  for (const [k, v] of Object.entries(e.fares || {})) { if (v === "" || v == null) continue; const [a, b] = k.split("-").map(Number); if (!cur[a] || !cur[b]) continue;
+    const i = keyOfNew.get(stopKey(cur[a].n)), j = keyOfNew.get(stopKey(cur[b].n));
+    if (i == null || j == null) out.drop.push(`${cur[a].n} → ${cur[b].n}: ${rs(num(v))}`); else fares[fareKey(i, j)] = num(v); }
+  const fromFile = {};
+  for (const [a, b, v] of f.fares) { const i = keyOfNew.get(stopKey(a)), j = keyOfNew.get(stopKey(b));
+    if (i == null || j == null) { out.bad.push(`${a} → ${b}: stop not in the file's stop list`); continue; } if (i === j) continue; fromFile[fareKey(i, j)] = v; }
+  for (const [k, v] of Object.entries(fromFile)) { const [i, j] = k.split("-").map(Number), old = fares[k];
+    if (old == null) out.newF.push(`${label(i, j)}: ${rs(v)}`); else if (old !== v) out.chg.push(`${label(i, j)}: ${rs(old)} → ${rs(v)}`); else out.same++; fares[k] = v; }
+  for (const k of Object.keys(fares)) if (!(k in fromFile)) { const [i, j] = k.split("-").map(Number); out.kept.push(`${label(i, j)}: ${rs(fares[k])}`); }
+  if (!String(e.name || "").trim() && f.routeName) out.name = f.routeName;
+  out.route = { ...e, stops, fares, ...(out.name ? { name: out.name } : {}) };
+  out.any = out.add.length || out.gone.length || out.moved || out.fields.length || out.newF.length || out.chg.length || out.drop.length || out.name;
+  return out;
+}
+async function fareUpload(file) {
+  let f; try { f = readFareBook(await readXlsx(file)); } catch (err) { dialog(`<h2>Could not read the file</h2><p class="sub">${esc(err.message || err)}</p><div class="row"><button type="button" class="btn" data-x>Close</button></div>`, (d, close) => d.querySelector("[data-x]").onclick = close); return; }
+  const e = S.office.edit, d = fareDiff(e, f), list = (cls, a) => `<ul class="${cls}">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const sec = (title, cls, a, note = "") => a.length ? `<h4>${title} (${a.length})</h4>${note ? `<p class="sub" style="margin:0">${note}</p>` : ""}${list(cls, a)}` : "";
+  const body = !d.any ? `<div class="msg">Nothing to change: the file matches the screen${d.same ? ` (${d.same} fares are the same)` : ""}.</div>` :
+    `<div class="sumline">${[[d.newF.length, "new fare", "new fares"], [d.chg.length, "changed"], [d.same, "same"], [d.kept.length, "kept"], [d.add.length, "new stop", "new stops"], [d.gone.length, "stop removed", "stops removed"]].filter(x => x[0]).map(([n, one, many = one]) => `<span class="chip">${n} ${n === 1 ? one : many}</span>`).join("")}</div>
+    ${d.name ? `<h4>Route name</h4><ul class="add"><li>${esc(d.name)}</li></ul>` : ""}
+    ${sec("New stops", "add", d.add, "Added in the file's order. Check their km and Tamil names after.")}
+    ${sec("Stops removed", "del", d.gone, "These stops are not in the file. They will be removed, with their fares.")}
+    ${d.moved ? `<h4>Stop order</h4><p class="sub" style="margin:0">The stops will follow the file's order: ${esc(d.route.stops.map(s => s.n).join(" · "))}</p>` : ""}
+    ${sec("Stop details changed", "chg", d.fields)}
+    ${sec("Fares changed", "chg", d.chg, "Screen fare → file fare.")}
+    ${sec("New fares", "add", d.newF)}
+    ${sec("Fares removed with their stops", "del", d.drop)}
+    ${sec("Fares kept", "", d.kept, "Blank in the file but entered on screen. These stay as they are.")}`;
+  const skipped = sec("Cells not used", "del", d.bad, "These cells are not a single fare, so they are left out.");
+  dialog(`<div class="diff"><h2 style="margin:0">Upload fare chart</h2><p class="sub" style="margin:0">${esc(file.name)} · compared with the screen. Nothing changes until you tap Apply.</p>${body}${skipped}
+    <div class="row">${d.any ? `<button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Apply to screen</button>` : `<button type="button" class="btn" data-x>Close</button>`}</div></div>`,
+    (dl, close) => { dl.querySelector("[data-x]").onclick = close;
+      const ok = dl.querySelector("[data-ok]"); if (ok) ok.onclick = () => { close(); S.office.edit = d.route; S.office.savedAt = ""; S.office.upMsg = `Filled from ${file.name}. Check the chart, then tap Save route.`; paint(); toast("Uploaded to the screen. Not saved yet."); }; });
+}
 function routeExcel(e) {
   const S_ = XLSX.ST, n = e.stops.length;
   const stops = { name: "Stops", widths: [6, 30, 32, 22, 24, 10], freeze: 0, rows: [
@@ -894,8 +1012,9 @@ document.addEventListener("click", async e => {
     else if (a === "rclose") { readRoute(); if (routeNorm(S.office.edit) === S.office.base) return closeRoute();
       dialog(`<h2>Close without saving?</h2><p class="sub">The changes to this route since it was last saved will be lost.</p><div class="row"><button type="button" class="btn" data-k="keep">Keep editing</button><button type="button" class="btn red" data-k="drop">Close without saving</button></div>`,
         (el, close) => el.addEventListener("click", ev => { const k = ev.target.closest("[data-k]")?.dataset.k; if (k === "keep") close(); else if (k === "drop") { close(); closeRoute(); } })); }
+    else if (a === "rup") { readRoute(); const f = $("fareFile"); f.value = ""; f.click(); }
     else if (a === "rxl") { readRoute(); const e = S.office.edit; saveFile(`route_${(e.name || "route").replace(/[^\w\u0B80-\u0BFF]+/g, "_").replace(/^_|_$/g, "")}_${dmy(todayISO()).replace(/\//g, "-")}.xlsx`, routeExcel(e)); toast("Excel downloaded"); }
-    else if (a === "rsave") { readRoute(); const r = S.office.edit, why = routeProblem(r); if (why) { $("reMsg").innerHTML = `<div class="msg bad">${esc(why)}</div>`; return; } delete r._new; r.stops = r.stops.map(s => ({ n: s.n.trim(), ta: (s.ta || "").trim(), pn: (s.pn || "").trim(), pt: (s.pt || "").trim(), km: num(s.km) })); b.disabled = true; await saveRoute(clone(r)); S.office.base = routeNorm(r); S.office.savedAt = hm(new Date()); toast("Route saved"); paint(); }
+    else if (a === "rsave") { readRoute(); const r = S.office.edit, why = routeProblem(r); if (why) { $("reMsg").innerHTML = `<div class="msg bad">${esc(why)}</div>`; return; } delete r._new; r.stops = r.stops.map(s => ({ n: s.n.trim(), ta: (s.ta || "").trim(), pn: (s.pn || "").trim(), pt: (s.pt || "").trim(), km: num(s.km) })); b.disabled = true; await saveRoute(clone(r)); S.office.base = routeNorm(r); S.office.savedAt = hm(new Date()); S.office.upMsg = ""; toast("Route saved"); paint(); }
     else if (a === "badd") { const v = $("newBus").value.trim().toUpperCase(); if (v) { S.M.buses.push({ id: "b" + uid(), plate: v }); await saveMasters(); paint(); } }
     else if (a === "cadd") { const v = $("newCd").value.trim(); if (v) { S.M.conductors.push({ id: "c" + uid(), name: v, phone: "" }); await saveMasters(); paint(); } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("Use 4 digits"); await saveSettings({ pinHash: await sha("vbs-ticket:" + v) }); toast("PIN changed"); paint(); }
@@ -947,7 +1066,7 @@ document.addEventListener("keydown", e => {
 // The route editor stays open after Save; Back or Close leaves it, asking first if there are changes not saved.
 const routeNorm = r => JSON.stringify([String(r.name || "").trim(), r.stops.map(s => [String(s.n || "").trim(), String(s.ta || "").trim(), String(s.pn || "").trim(), String(s.pt || "").trim(), String(s.km ?? "").trim() === "" ? "" : num(s.km)]),
   num(r.lug), num(r.halfPct ?? 50), num(r.stuFare ?? 0), Object.entries(r.fares || {}).filter(([, v]) => v !== "" && v != null).map(([k, v]) => [k, num(v)]).sort((a, b) => a[0] < b[0] ? -1 : 1)]);
-function openRoute(r) { S.office.edit = r; S.office.base = r._new ? "" : routeNorm(r); S.office.savedAt = ""; paint(); scrollTo(0, 0); }
+function openRoute(r) { S.office.edit = r; S.office.base = r._new ? "" : routeNorm(r); S.office.savedAt = ""; S.office.upMsg = ""; paint(); scrollTo(0, 0); }
 function closeRoute() { S.office.edit = null; S.office.base = ""; S.office.savedAt = ""; paint(); }
 function readRoute() {
   const e = S.office.edit; if (!e || !$("reName")) return;
@@ -984,6 +1103,7 @@ document.addEventListener("submit", async e => {
 });
 document.addEventListener("change", async e => {
   const t = e.target;
+  if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
   if (t.id === "ofDate") { S.office.date = t.value || todayISO(); await officeLoad(); paint(); }
   else if (t.id === "ofBus") { S.office.bus = t.value; paint(); }
   else if (t.id === "prTrip") { S._printTrip = t.checked; kvSet("printTrip", t.checked); }
