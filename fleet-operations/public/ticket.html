@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-18b">
+<meta name="app-ver" content="2026-12-18c">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -845,7 +845,6 @@ function routeProblem(r) {
   if (!r.name.trim()) return "Give the route a name.";
   if (r.stops.length < 2) return "A route needs at least two stops.";
   if (r.stops.some(s => !String(s.n).trim())) return "Every stop needs a name.";
-  for (let i = 1; i < r.stops.length; i++) if (!(num(r.stops[i].km) > num(r.stops[i - 1].km))) return `The km of stop ${i + 1} (${r.stops[i].n}) must be more than the stop before it.`;
   if (!(num(r.rate) > 0) && !Object.keys(r.fares || {}).length) return "Set a rate per km, or type the fares in the chart.";
   return "";
 }
