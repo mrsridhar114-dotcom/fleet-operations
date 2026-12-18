@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19b">
+<meta name="app-ver" content="2026-12-19c">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -74,6 +74,9 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--red)}
 .lg{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:center;font-size:14px}
 .lg .i{flex:1}.lg .i b{display:block}.lg .i span{color:var(--mut);font-size:13px}
+button.lg{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:56px}button.lg:hover{border-color:#9aa5ad;background:#fafbfc}button.lg:active{background:#f1f3f5}
+.lg .go{font-size:22px;color:var(--mut);line-height:1;padding:0 2px}
+.btn.del{color:#b3261e;border-color:#f0c4c0;background:#fff}
 .lg.void{opacity:.6}.lg.void b{text-decoration:line-through}
 .lg .q{font-size:11px;font-weight:700;color:var(--warn);background:#fff1da;border-radius:6px;padding:2px 6px;white-space:nowrap}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -330,6 +333,10 @@ async function saveRoute(r) {
   r.updatedOn = nowISO(); r.byName = who();
   if (S.mode === "alone") { const i = S.M.routes.findIndex(x => x.id === r.id); if (i >= 0) S.M.routes[i] = r; else S.M.routes.push(r); await saveMasters(); return; }
   await S.db.collection("ticketRoutes").doc(r.id).set(r);
+}
+async function deleteRoute(id) {
+  if (S.mode === "alone") { S.M.routes = S.M.routes.filter(x => x.id !== id); await saveMasters(); return; }
+  await S.db.collection("ticketRoutes").doc(id).delete();
 }
 async function saveSettings(x) {
   S.M.settings = { ...S.M.settings, ...x, updatedOn: nowISO(), byName: who() };
@@ -713,7 +720,7 @@ function routesHtml() {
   const e = S.office.edit;
   if (e) return routeEditHtml(e);
   return `<div class="card"><h3>Routes</h3><p class="sub">A route is its stops in order with the km from the first stop, and its fares. The conductor's phone downloads them.</p>
-    <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${S.M.routes.map(r => `<div class="lg"><div class="i"><b>${esc(r.name)}</b><span>${r.stops.length} stops · ${num(r.stops.at(-1)?.km)} km · ${Object.keys(r.fares || {}).filter(k => +k.split("-")[1] < r.stops.length && r.fares[k] !== "").length} of ${r.stops.length * (r.stops.length - 1) / 2} fares entered</span></div><button type="button" class="btn sm" data-redit="${esc(r.id)}">Edit</button></div>`).join("") || `<p class="sub">No routes yet.</p>`}</div>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${S.M.routes.map(r => `<button type="button" class="lg" data-redit="${esc(r.id)}" aria-label="Open ${esc(r.name)}"><div class="i"><b>${esc(r.name)}</b><span>${r.stops.length} stops · ${num(r.stops.at(-1)?.km)} km · ${Object.keys(r.fares || {}).filter(k => +k.split("-")[1] < r.stops.length && r.fares[k] !== "").length} of ${r.stops.length * (r.stops.length - 1) / 2} fares entered</span></div><span class="go" aria-hidden="true">›</span></button>`).join("") || `<p class="sub">No routes yet.</p>`}</div>
     <div class="row" style="margin-top:10px"><button type="button" class="btn dark" data-a="rnew">Add a route</button>${S.M.routes.some(r => r.name === SAMPLE_ROUTE.name) ? "" : `<button type="button" class="btn" data-a="rsample">Add the sample Vellore – Arakkonam route</button>`}</div></div>`;
 }
 function routeEditHtml(e) {
@@ -732,7 +739,8 @@ function routeEditHtml(e) {
     <div class="lbl" style="margin:4px 0 0;flex-wrap:wrap;gap:6px"><button type="button" class="btn sm" data-a="rup" style="order:2">Upload Excel</button><input type="file" id="fareFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><span>Fare chart · type the approved fare for each pair. A blank box is a fare not entered yet${n >= 2 ? ` (<span id="fareCnt">${Object.keys(e.fares || {}).filter(k => +k.split("-")[1] < n && e.fares[k] !== "").length}</span> of ${n * (n - 1) / 2} entered)` : ""}</span></div>
     ${n >= 2 ? `<div><table class="fares"><colgroup><col class="fc">${e.stops.slice(1).map(() => "<col>").join("")}</colgroup><thead><tr><th>From \\ To</th>${e.stops.slice(1).map(s => `<th title="${esc(s.n)}">${esc(s.pn || s.n)}</th>`).join("")}</tr></thead><tbody>${e.stops.slice(0, -1).map((s, i) => `<tr><th title="${esc(s.n)}">${esc(s.pn || s.n)}</th>${e.stops.slice(1).map((_, jj) => { const j = jj + 1; return j > i ? cell(i, j) : `<td class="x"></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
     <div id="reMsg">${S.office.savedAt && routeNorm(e) === S.office.base ? `<div class="msg ok" id="reSaved">Saved at ${esc(S.office.savedAt)}. You can keep editing.</div>` : S.office.upMsg && routeNorm(e) !== S.office.base ? `<div class="msg">${esc(S.office.upMsg)}</div>` : ""}</div>
-    <div class="row"><button type="button" class="btn" data-a="rclose">Close</button><button type="button" class="btn red" data-a="rsave">Save route</button></div></div>`;
+    <div class="row"><button type="button" class="btn" data-a="rclose">Close</button><button type="button" class="btn red" data-a="rsave">Save route</button></div>
+    ${e._new || !routeOf(e.id) ? "" : `<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px"><button type="button" class="btn sm del" data-a="rdel">Delete route</button></div>`}</div>`;
 }
 function settingsHtml() {
   const s = S.M.settings;
@@ -1009,6 +1017,7 @@ document.addEventListener("click", async e => {
     else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
     else if (a === "switch") dialog(`<h2>Change how this phone works</h2><p class="sub">Now: ${esc(modeName())}. Tickets already on this phone stay here.</p><div class="choose"><button type="button" data-m2="linked"><b>Linked to Fleet Operations</b><span>Sign in with the Fleet Operations login.</span></button><button type="button" data-m2="alone"><b>Use on its own</b><span>This phone only.</span></button></div><button type="button" class="btn" data-x>Cancel</button>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelectorAll("[data-m2]").forEach(x => x.onclick = async () => { close(); if (x.dataset.m2 === S.mode) return; if (S.duty) { S.duty = null; await kvSet("duty", null); } await kvSet("mode", x.dataset.m2); location.reload(); }); });
     else if (a === "rnew") newRouteDialog();
+    else if (a === "rdel") deleteRouteDialog();
     else if (a === "rsample") { await saveRoute({ ...clone(SAMPLE_ROUTE), id: "r" + uid() }); toast("Sample route added. Check the km and fares."); paint(); }
     else if (a === "sadd") { readRoute(); S.office.edit.stops.push({ n: "", ta: "", pn: "", pt: "", km: "" }); paint(); }
     else if (a === "rclose") { readRoute(); if (routeNorm(S.office.edit) === S.office.base) return closeRoute();
@@ -1083,6 +1092,22 @@ function returnRoute(src) {
   const fares = {};
   for (const [k, v] of Object.entries(src.fares || {})) { if (v === "" || v == null) continue; const [i, j] = k.split("-").map(Number); if (i < n && j < n) fares[fareKey(n - 1 - i, n - 1 - j)] = v; }
   return { id: "r" + uid(), _new: true, name: reversedName(src.name), stops, lug: src.lug ?? 10, halfPct: src.halfPct ?? 50, stuFare: src.stuFare ?? 0, fares };
+}
+// Delete asks first, naming what goes and whether a trip is running on the route today
+function deleteRouteDialog() {
+  readRoute(); const r = routeOf(S.office.edit.id); if (!r) return;
+  const nf = Object.values(r.fares || {}).filter(v => v !== "" && v != null).length;
+  const running = S.mode === "linked" ? (S.M.trips || []).filter(t => t.routeId === r.id && t.date === todayISO() && t.status !== "closed").length
+    : S.duty && S.duty.routeId === r.id && S.duty.date === todayISO() ? 1 : 0;
+  dialog(`<h2>Delete ${esc(r.name)}?</h2>
+    <p class="sub" style="margin:0">This removes the route, its ${r.stops.length} stops and ${nf} fare${nf === 1 ? "" : "s"}${S.mode === "linked" ? " from every phone" : " from this phone"}. Tickets and trips already issued are kept.</p>
+    ${running ? `<div class="msg bad">${running === 1 ? "A trip is" : `${running} trips are`} running on this route today. ${S.mode === "linked" ? "Those conductors" : "This phone"} will go back to the start-duty screen and need another route.</div>` : ""}
+    <div class="msg">${S.mode === "linked" ? "An admin can bring it back from “Recently deleted” for 30 days." : "This cannot be undone."} To keep a copy, tap Download Excel first.</div>
+    <div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Delete route</button></div>`,
+    (d, close) => { d.querySelector("[data-x]").onclick = close;
+      d.querySelector("[data-ok]").onclick = async ev => { ev.target.disabled = true;
+        try { await deleteRoute(r.id); close(); closeRoute(); toast(`${r.name} deleted`); }
+        catch (err) { ev.target.disabled = false; d.querySelector("h2").insertAdjacentHTML("afterend", `<div class="msg bad">Not deleted: ${esc(err.message || err)}</div>`); } }; });
 }
 function newRouteDialog() {
   const rs_ = S.M.routes.filter(r => r.stops?.length >= 2);
