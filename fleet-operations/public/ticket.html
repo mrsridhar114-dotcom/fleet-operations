@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19c">
+<meta name="app-ver" content="2026-12-19d">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/ticket.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -45,6 +45,7 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .dest button b{display:block;font-size:14px}.dest button small{display:block;font-size:12.5px;color:var(--mut);margin-top:3px}
 .dest button.nofare{background:repeating-linear-gradient(135deg,#f4f6f7 0 6px,#eceff1 6px 12px);color:var(--mut);border-style:dashed}.dest button.nofare small{color:#b3261e;font-weight:600}
 .nofaremsg{font-size:13px;color:#b3261e;margin-top:6px}
+.dest button.main{background:#e7f0fd;border:2px solid #1f63c6}.dest button.main b{color:#0d3f8a}.dest button.main b::before{content:"★ ";color:#1f63c6}.dest button.main small{color:#33557f}
 .dest button[aria-pressed=true]{background:var(--dark);color:#fff;border-color:var(--dark)}.dest button[aria-pressed=true] small{color:#c9d0d6}
 .none{grid-column:1/-1;font-size:14px;color:var(--mut);padding:12px;background:#fff;border-radius:10px;border:1px dashed var(--line)}
 .pax{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -123,10 +124,13 @@ table.t tr[data-open]{cursor:pointer}
 .stop .pr{grid-column:3/5;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px}
 .stop .prl{grid-column:1/3;font-size:11.5px;line-height:1.15;color:var(--mut);text-align:right;padding-right:2px}
 .stop .pr input{background:#fbfcfc;border-style:dashed}
+.stop .mainb{grid-column:5/7;font-size:13px;font-weight:700;color:var(--mut);background:#fff;white-space:nowrap;padding:0 6px}
+.stop .mainb[aria-pressed=true]{background:#1f63c6;border-color:#1f63c6;color:#fff}
+.stop.ismain{background:#e7f0fd;box-shadow:inset 4px 0 0 #1f63c6}
 .stophead{display:grid;grid-template-columns:44px 24px minmax(0,1.3fr) minmax(0,1fr) 78px 44px;gap:6px;font-size:12px;font-weight:700;color:var(--mut)}
 .stophead span:nth-child(1){grid-column:3}
 .stop button{height:44px;border-radius:9px;border:1px solid var(--line);background:var(--soft);font-weight:700}
-@media(max-width:480px){.stop{grid-template-columns:44px minmax(0,1fr) 70px 44px;padding:4px 0}.stop .ix{display:none}.stop .tai{grid-column:2/3}.stop .prl{display:none}.stop .pr{grid-column:2/5;grid-template-columns:1fr 1fr}.stophead{display:none}}
+@media(max-width:480px){.stop .mainb{grid-column:3/5;grid-row:1}.stop{grid-template-columns:44px minmax(0,1fr) 70px 44px;padding:4px 0}.stop .ix{display:none}.stop .tai{grid-column:2/3}.stop .prl{display:none}.stop .pr{grid-column:2/5;grid-template-columns:1fr 1fr}.stophead{display:none}}
 .fares{border-collapse:collapse;table-layout:fixed;width:100%;font-size:clamp(10.5px,2.7vw,13px)}
 .fares col.fc{width:24%}
 @media(min-width:701px){.fares col.fc{width:170px}}
@@ -631,7 +635,7 @@ function issueHtml(r) {
   return `<section><div class="lbl"><span>Bus is at · ஏறும் இடம்</span><button type="button" data-a="lang">${S.ta ? "English" : "தமிழ்"}</button></div>
     <div class="from"><button type="button" data-a="prev" aria-label="Previous stop"${p === 0 ? " disabled" : ""}>‹</button><div class="nm"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, d.at))}</b><span>${num(r.stops[d.at].km)} km on the route</span></div><button type="button" class="nx" data-a="next"${p >= o.length - 2 ? " disabled" : ""}>Next stop ›</button></div></section>
   <section><div class="lbl"><span>Going to · இறங்கும் இடம்</span><span>${f != null ? `${kmOf(r, d.at, S.to)} km · full ${rs(f)}` : ""}</span></div>
-    <div class="dest">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "Fare not entered"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${rs(fi)} · ${kmOf(r, d.at, i)} km</small></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div>
+    <div class="dest">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "Fare not entered"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"${r.stops[i].m ? ` class="main" aria-description="Main stop"` : ""}><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${rs(fi)} · ${kmOf(r, d.at, i)} km</small></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div>
   ${noFare ? `<p class="nofaremsg">${noFare === A.length ? "No fares entered from this stop." : `${noFare} stop${noFare > 1 ? "s have" : " has"} no fare entered.`} Ask the office to enter the fare in the route's fare chart.</p>` : ""}</section>
   <section><div class="lbl"><span>Passengers</span><button type="button" data-a="clr">Clear</button></div>
     <div class="pax">${PAX.map(([k, l, ta]) => `<div class="pc"><div class="n"><b>${l}</b><small>${price(k)}</small></div><button type="button" data-m="${k}" aria-label="One less ${l}">−</button><output aria-live="polite">${S.cnt[k]}</output><button type="button" data-p="${k}" aria-label="One more ${l}">+</button></div>`).join("")}</div></section>
@@ -730,9 +734,9 @@ function routeEditHtml(e) {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:8px"><button type="button" class="btn sm" data-a="rclose" aria-label="Back to the routes list">‹ Back</button><h3 style="margin:0">${e._new ? "New route" : "Edit route"}</h3></div><button type="button" class="btn sm" data-a="rxl">Download Excel</button></div>
     <label class="f" for="reName">Route name<input id="reName" data-rid="${esc(e.id)}" value="${esc(e.name)}" maxlength="60"></label>
     <div class="lbl" style="margin:4px 0 0"><span>Stops in order · km from the first stop</span></div>
-    <p class="stophint">Drag ⋮⋮ to change the order (or tap it and use the arrow keys). Fixed fares move with their stops. The dashed boxes under each stop are the names printed on the ticket, in English and Tamil. Leave one blank to print the full name shown faintly in it.</p>
+    <p class="stophint">Drag ⋮⋮ to change the order (or tap it and use the arrow keys). Fixed fares move with their stops. The dashed boxes under each stop are the names printed on the ticket, in English and Tamil. Leave one blank to print the full name shown faintly in it. Tap ★ Main stop to mark the main stops: the conductor sees them in blue.</p>
     <div class="stophead" aria-hidden="true"><span>Stop name</span><span>Tamil name</span><span>km</span></div>
-    <div class="stops" id="stopList">${e.stops.map((s, i) => `<div class="stop" data-row="${i}"><button type="button" class="grip" data-grip="${i}" aria-label="Move stop ${i + 1}, ${esc(s.n || "no name")}. Drag, or use the up and down arrow keys">⋮⋮</button><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button><span class="prl">On ticket</span><div class="pr"><input data-st="${i}:pn" value="${esc(s.pn || "")}" maxlength="30" placeholder="${esc(s.n || "Short name on ticket")}" aria-label="Stop ${i + 1} name printed on the ticket, in English"><input class="ta" data-st="${i}:pt" value="${esc(s.pt || "")}" maxlength="30" placeholder="${esc(s.ta || "டிக்கெட்டில் சிறு பெயர்")}" aria-label="Stop ${i + 1} name printed on the ticket, in Tamil"></div></div>`).join("")}</div>
+    <div class="stops" id="stopList">${e.stops.map((s, i) => `<div class="stop${s.m ? " ismain" : ""}" data-row="${i}"><button type="button" class="grip" data-grip="${i}" aria-label="Move stop ${i + 1}, ${esc(s.n || "no name")}. Drag, or use the up and down arrow keys">⋮⋮</button><span class="ix">${i + 1}</span><input data-st="${i}:n" value="${esc(s.n)}" placeholder="Stop name" aria-label="Stop ${i + 1} name"><input class="tai ta" data-st="${i}:ta" value="${esc(s.ta || "")}" placeholder="தமிழ் பெயர்" aria-label="Stop ${i + 1} name in Tamil"><input data-st="${i}:km" value="${esc(s.km)}" inputmode="decimal" placeholder="km" aria-label="Stop ${i + 1} km"><button type="button" data-sdel="${i}" aria-label="Remove stop ${i + 1}">✕</button><span class="prl">On ticket</span><div class="pr"><input data-st="${i}:pn" value="${esc(s.pn || "")}" maxlength="30" placeholder="${esc(s.n || "Short name on ticket")}" aria-label="Stop ${i + 1} name printed on the ticket, in English"><input class="ta" data-st="${i}:pt" value="${esc(s.pt || "")}" maxlength="30" placeholder="${esc(s.ta || "டிக்கெட்டில் சிறு பெயர்")}" aria-label="Stop ${i + 1} name printed on the ticket, in Tamil"></div><button type="button" class="mainb" data-smain="${i}" aria-pressed="${!!s.m}" aria-label="Stop ${i + 1} is a main stop">★ Main stop</button></div>`).join("")}</div>
     <button type="button" class="btn" data-a="sadd">Add a stop</button>
     <div class="grid2"><label class="f" for="reHalf">Half ticket (% of full)<input id="reHalf" inputmode="numeric" value="${esc(e.halfPct ?? 50)}"></label><label class="f" for="reLug">Luggage per unit (₹)<input id="reLug" inputmode="numeric" value="${esc(e.lug)}"></label>
       <label class="f" for="reStu">Student fare (₹, 0 for a free pass)<input id="reStu" inputmode="numeric" value="${esc(e.stuFare ?? 0)}"></label></div>
@@ -895,10 +899,10 @@ function readFareBook(book) {
     const hi = rows.findIndex(r => r?.some(v => /^stop name$/i.test(cell(v))));
     if (hi >= 0 && !stops) {
       const h = rows[hi].map(v => cell(v).toLowerCase()), col = re => h.findIndex(x => re.test(x));
-      const cN = col(/^stop name$/), cT = col(/^tamil name$/), cPE = col(/^on ticket \(english\)$/), cPT = col(/^on ticket \(tamil\)$/), cK = col(/^km$/);
+      const cN = col(/^stop name$/), cT = col(/^tamil name$/), cPE = col(/^on ticket \(english\)$/), cPT = col(/^on ticket \(tamil\)$/), cK = col(/^km$/), cM = col(/^main stop$/);
       stops = [];
       for (const r of rows.slice(hi + 1)) { const n = cell(r?.[cN]); if (!n) break;
-        stops.push({ n, ta: cT >= 0 ? cell(r[cT]) : "", pn: cPE >= 0 ? cell(r[cPE]) : "", pt: cPT >= 0 ? cell(r[cPT]) : "", km: cK >= 0 ? cell(r[cK]) : "" }); }
+        stops.push({ n, ta: cT >= 0 ? cell(r[cT]) : "", pn: cPE >= 0 ? cell(r[cPE]) : "", pt: cPT >= 0 ? cell(r[cPT]) : "", km: cK >= 0 ? cell(r[cK]) : "", ...(cM >= 0 ? { m: /^(yes|y|1|true|★|main)$/i.test(cell(r[cM])) } : {}) }); }
     }
     const fi = rows.findIndex(r => /^from\s*\\\s*to$/i.test(cell(r?.[0])));
     if (fi >= 0 && !haveChart) {
@@ -922,6 +926,7 @@ function fareDiff(e, f) {
     if (i == null) out.add.push(fs.n);
     for (const [k, label] of [["ta", "Tamil name"], ["pn", "On ticket (English)"], ["pt", "On ticket (Tamil)"], ["km", "km"]]) {
       const v = String(fs[k] ?? "").trim(); if (v !== "" && v !== String(s[k] ?? "").trim()) { if (i != null) out.fields.push(`${fs.n}: ${label} ${String(s[k] ?? "").trim() || "(blank)"} → ${v}`); s[k] = k === "km" ? num(v) : v; } }
+    if (fs.m != null && !!fs.m !== !!s.m) { if (i != null) out.fields.push(`${fs.n}: Main stop ${s.m ? "Yes" : "No"} → ${fs.m ? "Yes" : "No"}`); if (fs.m) s.m = true; else delete s.m; } // only when the file has the column
     return s; });
   const keyOfNew = new Map(stops.map((s, i) => [stopKey(s.n), i]));
   for (const s of cur) if (stopKey(s.n) && !keyOfNew.has(stopKey(s.n))) out.gone.push(s.n); // empty rows of a new route are simply replaced
@@ -964,12 +969,12 @@ async function fareUpload(file) {
 }
 function routeExcel(e) {
   const S_ = XLSX.ST, n = e.stops.length;
-  const stops = { name: "Stops", widths: [6, 30, 32, 22, 24, 10], freeze: 0, rows: [
+  const stops = { name: "Stops", widths: [6, 30, 32, 22, 24, 10, 11], freeze: 0, rows: [
     [[`Route: ${e.name || "(no name)"}`, S_.title]], [[`Downloaded ${dmy(todayISO())}`, S_.note]], [],
     ...[["Half ticket (% of full)", num(e.halfPct ?? 50)], ["Luggage per unit (₹)", num(e.lug)], ["Student fare (₹)", num(e.stuFare ?? 0)]]
       .map(([l, v, st = S_.num]) => [null, [l, S_.label], [v, st]]), [],
-    ["No.", "Stop name", "Tamil name", "On ticket (English)", "On ticket (Tamil)", "km"].map(h => [h, S_.head]),
-    ...e.stops.map((s, i) => [[i + 1, S_.num], [s.n || "", S_.text], [s.ta || "", S_.text], [s.pn || "", S_.text], [s.pt || "", S_.text], [String(s.km ?? "").trim() === "" ? "" : num(s.km), S_.dec]]),
+    ["No.", "Stop name", "Tamil name", "On ticket (English)", "On ticket (Tamil)", "km", "Main stop"].map(h => [h, S_.head]),
+    ...e.stops.map((s, i) => [[i + 1, S_.num], [s.n || "", S_.text], [s.ta || "", S_.text], [s.pn || "", S_.text], [s.pt || "", S_.text], [String(s.km ?? "").trim() === "" ? "" : num(s.km), S_.dec], [s.m ? "Yes" : "", S_.text]]),
     [], [["On ticket: blank means the full stop name is printed.", S_.note]]] };
   const fares = { name: "Fare chart", widths: [26, ...e.stops.slice(1).map(() => 14)], rows: [
     [[`Fare chart: ${e.name || "(no name)"}`, S_.title]], [["Only the fares entered in the chart are shown. A blank cell is a fare not entered yet.", S_.note]], [],
@@ -996,6 +1001,7 @@ document.addEventListener("click", async e => {
     if (D.otab) { S.office.tab = D.otab; S.office.edit = null; if (D.otab === "live") await officeLoad(); paint(); return; }
     if (D.open && !e.target.closest("button")) { S.office.open = S.office.open === D.open ? null : D.open; paint(); return; }
     if (D.redit) { openRoute(clone(routeOf(D.redit))); return; }
+    if (D.smain != null) { readRoute(); const st = S.office.edit.stops[+D.smain]; if (st) st.m = !st.m; paint(); document.querySelector(`[data-smain="${D.smain}"]`)?.focus(); return; }
     if (D.sdel != null) { readRoute(); const i = +D.sdel, n = S.office.edit.stops.length; S.office.edit.stops.splice(i, 1); remapFares([...Array(n).keys()].map(k => k < i ? k : k > i ? k - 1 : -1)); paint(); return; }
     if (D.bdel) { S.M.buses = S.M.buses.filter(x => x.id !== D.bdel); await saveMasters(); paint(); return; }
     if (D.cdel) { S.M.conductors = S.M.conductors.filter(x => x.id !== D.cdel); await saveMasters(); paint(); return; }
@@ -1025,7 +1031,7 @@ document.addEventListener("click", async e => {
         (el, close) => el.addEventListener("click", ev => { const k = ev.target.closest("[data-k]")?.dataset.k; if (k === "keep") close(); else if (k === "drop") { close(); closeRoute(); } })); }
     else if (a === "rup") { readRoute(); const f = $("fareFile"); f.value = ""; f.click(); }
     else if (a === "rxl") { readRoute(); const e = S.office.edit; saveFile(`route_${(e.name || "route").replace(/[^\w\u0B80-\u0BFF]+/g, "_").replace(/^_|_$/g, "")}_${dmy(todayISO()).replace(/\//g, "-")}.xlsx`, routeExcel(e)); toast("Excel downloaded"); }
-    else if (a === "rsave") { readRoute(); const r = S.office.edit, why = routeProblem(r); if (why) { $("reMsg").innerHTML = `<div class="msg bad">${esc(why)}</div>`; return; } delete r._new; r.stops = r.stops.map(s => ({ n: s.n.trim(), ta: (s.ta || "").trim(), pn: (s.pn || "").trim(), pt: (s.pt || "").trim(), km: num(s.km) })); b.disabled = true; await saveRoute(clone(r)); S.office.base = routeNorm(r); S.office.savedAt = hm(new Date()); S.office.upMsg = ""; toast("Route saved"); paint(); }
+    else if (a === "rsave") { readRoute(); const r = S.office.edit, why = routeProblem(r); if (why) { $("reMsg").innerHTML = `<div class="msg bad">${esc(why)}</div>`; return; } delete r._new; r.stops = r.stops.map(s => ({ n: s.n.trim(), ta: (s.ta || "").trim(), pn: (s.pn || "").trim(), pt: (s.pt || "").trim(), km: num(s.km), ...(s.m ? { m: true } : {}) })); b.disabled = true; await saveRoute(clone(r)); S.office.base = routeNorm(r); S.office.savedAt = hm(new Date()); S.office.upMsg = ""; toast("Route saved"); paint(); }
     else if (a === "badd") { const v = $("newBus").value.trim().toUpperCase(); if (v) { S.M.buses.push({ id: "b" + uid(), plate: v }); await saveMasters(); paint(); } }
     else if (a === "cadd") { const v = $("newCd").value.trim(); if (v) { S.M.conductors.push({ id: "c" + uid(), name: v, phone: "" }); await saveMasters(); paint(); } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("Use 4 digits"); await saveSettings({ pinHash: await sha("vbs-ticket:" + v) }); toast("PIN changed"); paint(); }
@@ -1075,7 +1081,7 @@ document.addEventListener("keydown", e => {
   if (moveStop(i, to)) { render(); document.querySelector(`[data-grip="${to}"]`)?.focus(); }
 });
 // The route editor stays open after Save; Back or Close leaves it, asking first if there are changes not saved.
-const routeNorm = r => JSON.stringify([String(r.name || "").trim(), r.stops.map(s => [String(s.n || "").trim(), String(s.ta || "").trim(), String(s.pn || "").trim(), String(s.pt || "").trim(), String(s.km ?? "").trim() === "" ? "" : num(s.km)]),
+const routeNorm = r => JSON.stringify([String(r.name || "").trim(), r.stops.map(s => [String(s.n || "").trim(), String(s.ta || "").trim(), String(s.pn || "").trim(), String(s.pt || "").trim(), String(s.km ?? "").trim() === "" ? "" : num(s.km), !!s.m]),
   num(r.lug), num(r.halfPct ?? 50), num(r.stuFare ?? 0), Object.entries(r.fares || {}).filter(([, v]) => v !== "" && v != null).map(([k, v]) => [k, num(v)]).sort((a, b) => a[0] < b[0] ? -1 : 1)]);
 // "Add a route": a blank route, or an existing route copied as its return journey (stops reversed, fares kept for the same pairs)
 const blankRoute = () => ({ id: "r" + uid(), _new: true, name: "", stops: [{ n: "", ta: "", pn: "", pt: "", km: 0 }, { n: "", ta: "", pn: "", pt: "", km: "" }], lug: 10, halfPct: 50, stuFare: 0, fares: {} });
@@ -1087,7 +1093,7 @@ function reversedName(name) {
 }
 function returnRoute(src) {
   const n = src.stops.length, last = src.stops[n - 1]?.km, haveLast = String(last ?? "").trim() !== "";
-  const stops = [...src.stops].reverse().map(x => ({ n: x.n, ta: x.ta || "", pn: x.pn || "", pt: x.pt || "",
+  const stops = [...src.stops].reverse().map(x => ({ n: x.n, ta: x.ta || "", pn: x.pn || "", pt: x.pt || "", ...(x.m ? { m: true } : {}),
     km: haveLast && String(x.km ?? "").trim() !== "" ? Math.round((num(last) - num(x.km)) * 100) / 100 : "" })); // km counted from the new first stop
   const fares = {};
   for (const [k, v] of Object.entries(src.fares || {})) { if (v === "" || v == null) continue; const [i, j] = k.split("-").map(Number); if (i < n && j < n) fares[fareKey(n - 1 - i, n - 1 - j)] = v; }
