@@ -2475,7 +2475,7 @@ div.twcard { padding: 0; gap: 0; align-items: stretch; overflow: hidden; cursor:
           <li data-mod="trips" id="navTrips"><a class="nav" href="#trips" data-view="trips">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 0-8h-4a4 4 0 0 1 0-8h6"/></svg>
             Trip sheet<span class="badge" id="tsBadge" hidden></span></a></li>
-          <li id="navTicket" hidden><a class="nav" href="/ticket.html">
+          <li id="navTicket" hidden><a class="nav" id="navTicketA">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2.5a2.5 2.5 0 0 0 0 5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg>
             Ticket machine</a></li>
           <li data-mod="trips" id="navTkRep"><a class="nav" href="#truck-profit" data-view="tkrep">
@@ -4203,6 +4203,8 @@ div.twcard { padding: 0; gap: 0; align-items: stretch; overflow: hidden; cursor:
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script>
+// VBS Ticket, the conductor's ticket machine: its own app. Its amounts reach the trip sheet through /api/ticket-link.
+const TICKET_APP = "https://vbs-ticket.vercel.app";
 /* ---------- reference data ---------- */
 const FUELS = [{ id: "Diesel", c: "--f-diesel" }, { id: "CNG", c: "--f-gas" }, { id: "Petrol", c: "--f-petrol" }];
 const TYPES = ["Bus", "12 Wheeler Truck", "Car", "Auto", "Two Wheeler"];
@@ -4688,8 +4690,9 @@ function applyAccess() {
   // Trip sheet: route/truck trips, a conductor's own day sheets, or spare bus trip sheets. Route expenses and Padi calculation are for the office only.
   document.querySelectorAll(".paths li[data-mod]").forEach(li => li.hidden = li.id === "navTrips" ? (acc.trips === "none" || acc.trips === "driver") && (acc.tripsheets || "none") === "none" : li.dataset.mod === "trips" ? acc.trips === "none" || acc.trips === "update" || acc.trips === "driver" : acc[li.dataset.mod] === "none");
   $("navDrv").hidden = acc.trips !== "driver";
-  // VBS Ticket (the conductor's ticket machine, /ticket.html): conductors and the office.
+  // VBS Ticket is its own app (own site, database and logins); this only links to it for conductors and the office.
   $("navTicket").hidden = !(acc.trips === "update" || acc.trips === "edit");
+  $("navTicketA").href = TICKET_APP;
   document.querySelectorAll(".paths .group").forEach(g => g.hidden = ![...g.querySelectorAll("li")].some(li => !li.hidden));
   const nm = rec?.name || me?.name || "";
   $("who").textContent = nm ? `${nm} · ${label}` : label;
@@ -12165,7 +12168,7 @@ function renderRsList() {
   const cur = today.slice(0, 7), ym = canTrips && rsYm && rsYm <= cur ? rsYm : cur, src = rsSrc(bus, ym);
   $("rsMonthBtn").dataset.ym = ym;
   $("rsHome").innerHTML = `<div class="rshome"><div class="rsbus"><span class="plate psv">${esc(plateOf(v))}</span>${rb.length > 1 ? `<select id="rsBusSel" aria-label="Bus">${rb.map(b => `<option value="${b.id}"${b.id === bus ? " selected" : ""}>${esc(plateOf(b))}</option>`).join("")}</select>` : ""}</div>` +
-    `<a class="btn" href="/ticket.html?bus=${encodeURIComponent(bus || "")}" style="align-self:flex-start;text-decoration:none">Ticket machine</a></div>` + (canTrips ? rsMonthHtml(bus, ym, src) : "") + rsDaysHtml(bus, ym, src) +
+    `<a class="btn" href="${TICKET_APP}/?bus=${encodeURIComponent(bus || "")}" style="align-self:flex-start;text-decoration:none">Ticket machine</a></div>` + (canTrips ? rsMonthHtml(bus, ym, src) : "") + rsDaysHtml(bus, ym, src) +
     (canTrips ? `<section class="panel"><h2 class="sec">Sheets waiting for approval</h2>${rsWaitHtml()}</section>` : "");
 }
 // The days of a month as cards, latest first (the phone page, and Month view on the computer's Route bus screen).
