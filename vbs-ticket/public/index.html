@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19l">
+<meta name="app-ver" content="2026-12-19m">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -362,6 +362,8 @@ async function startDuty(f) {
   await kvSet("duty", S.duty); S.to = null; S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.view = "issue"; await loadDay(); paint();
 }
 const order = () => { const r = routeOf(S.duty.routeId), idx = r.stops.map((_, i) => i); return S.duty.dir === 1 ? idx : idx.reverse(); };
+// A trip is closed only from the second-to-last stop on, so it can't be closed and opened again midway.
+const canClose = () => { const o = order(); return o.indexOf(S.duty.at) >= o.length - 2; };
 const ahead = () => { const o = order(), p = o.indexOf(S.duty.at); return o.slice(p + 1); };
 // Whose trip it is on the server: the conductor login while a conductor is signed in; on a machine handed to an admin, the
 // conductor's, so the trip carries on after it is given back.
@@ -601,7 +603,7 @@ function drawScreen() {
   }
   const d = S.duty, r = routeOf(d.routeId), b = busOf(d.busId), x = tripTot(S.trip), dayX = tripTot(S.day), run = !d.idle;
   // Each state of the duty has its own screens; any other goes to the home screen.
-  const v = (run ? ["issue", "list", "close", "insp", "checker", "report"] : ["start", "day", "report"]).includes(S.view) ? S.view : "home";
+  const v = (run ? ["issue", "list", ...(canClose() ? ["close"] : []), "insp", "checker", "report"] : ["start", "day", "report"]).includes(S.view) ? S.view : "home";
   if (v === "home") return app.innerHTML = homeHtml();
   const sub = b?.plate || "";
   const amt = run ? `<div class="amt"><b>${rs(x.cash + x.upi)}</b><span>${x.n} tickets · ${x.pax} pax</span></div>` : `<div class="amt"><b>${rs(dayX.cash + dayX.upi)}</b><span>today · ${dayX.n} tickets</span></div>`;
@@ -621,15 +623,15 @@ const onDuty = () => !!(S.duty && S.duty.date === todayISO() && routeOf(S.duty.r
 // day between trips; Ticket and Close the trip while a trip runs. Inspection report and Print report always.
 function homeHtml() {
   const d = onDuty() ? S.duty : null, run = d && !d.idle, b = d && busOf(d.busId), x = tripTot(S.trip), dayX = tripTot(S.day);
-  const T = (v, ic, l, sm = "", pri = false, off = false) => `<button type="button" class="tile${pri ? " pri" : ""}${off ? " off" : ""}" ${off ? `data-a="inspoff" aria-disabled="true"` : `data-v="${v}"`}>${TILE[ic]}<b${S.ta ? ' class="ta"' : ""}>${l}</b>${sm ? `<small>${sm}</small>` : ""}</button>`;
+  const T = (v, ic, l, sm = "", pri = false, off = false) => `<button type="button" class="tile${pri ? " pri" : ""}${off ? " off" : ""}" ${off ? `data-a="${v}off" aria-disabled="true"` : `data-v="${v}"`}>${TILE[ic]}<b${S.ta ? ' class="ta"' : ""}>${l}</b>${sm ? `<small>${sm}</small>` : ""}</button>`;
   // With the language set to Tamil, the tiles read in the words the crews use.
   const L = (en, ta) => S.ta ? ta : en, tr = L("Trip", "டிரிப்");
   const tiles = !d ? [T("duty", "duty", L("Start a duty", "டியூட்டி தொடங்கு"), dmy(todayISO()), true)]
-    : run ? [T("issue", "ticket", L("Ticket", "டிக்கெட்"), `${tr} ${d.trip} · ${esc(stopName(routeOf(d.routeId), d.at))}`, true), T("close", "close", L("Close the trip", "டிரிப் முடி"), `${tr} ${d.trip} · ${rs(x.cash + x.upi)}`)]
+    : run ? [T("issue", "ticket", L("Ticket", "டிக்கெட்"), `${tr} ${d.trip} · ${esc(stopName(routeOf(d.routeId), d.at))}`, true), T("close", "close", L("Close the trip", "டிரிப் முடி"), canClose() ? "" : L("From the last but one stage", "கடைசிக்கு முந்தைய ஸ்டேஜில்"), false, !canClose())]
     : [T("start", "start", L("Start a trip", "டிரிப் தொடங்கு"), `${tr} ${d.trip}`, true), T("day", "day", L("Close the day", "டியூட்டி முடி"), `${rs(dayX.cash + dayX.upi)} ${L("today", "இன்று")}`)];
   const n = d ? (d.insp || []).length + (S._closed || []).reduce((a, t) => a + (t.insp || []).length, 0) : 0;
   tiles.push(T("insp", "insp", L("Inspection report", "பரிசோதனை அறிக்கை"), run ? (n ? `${n} ${L("today", "இன்று")}` : "") : L("During a trip", "டிரிப் நடக்கும்போது"), false, !run),
-    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), d ? (run ? L("Trip or day", "டிரிப் / நாள்") : L("Day so far", "இன்று வரை")) : ""));
+    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), d ? (run ? "" : L("Day so far", "இன்று வரை")) : ""));
   // Top right of the home screen: the language for the ticket screen (stop names and labels), and sign out.
   const right = `<button type="button" class="so" data-a="lang" aria-label="${S.ta ? "Show the ticket screen in English" : "Show the ticket screen in Tamil"}">${S.ta ? "English" : "தமிழ்"}</button>${SIGNOUT()}`;
   const head = !d ? topBar("VBS Ticket", roleName(), right) : topBar(b?.plate || "On duty", run ? `Trip ${d.trip} running` : "Between trips", right);
@@ -1209,6 +1211,7 @@ document.addEventListener("click", async e => {
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
     else if (a === "printcur") { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
     else if (a === "inspoff") toast("The inspection report is open during a trip.");
+    else if (a === "closeoff") toast(S.ta ? "கடைசிக்கு முந்தைய ஸ்டேஜில் டிரிப் முடிக்கலாம்." : "The trip can be closed from the last but one stage.");
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
     else if (a === "closetrip") { b.disabled = true; await closeTrip(); S._closed = await closedTrips(); paint(); }
@@ -1426,7 +1429,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19l (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-19m (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
