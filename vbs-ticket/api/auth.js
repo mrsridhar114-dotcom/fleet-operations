@@ -124,6 +124,14 @@ export default async function handler(req, res) {
       await q(`insert into tk_settings (key, value, at) values ('conductor_pin', $1, now()) on conflict (key) do update set value = excluded.value, at = now()`, [await hashPassword(pin)]);
       return send(res, 200, { ok: true });
     }
+    // Hand-over during a trip: the admin who took the conductor's machine gives it back (the conductor login, no PIN).
+    if (action === "handback") {
+      if (!me.admin) return fail(res, 403, "permission_denied", "Only an admin can give the machine back.");
+      if (!(await q(`select 1 from tk_settings where key = 'conductor_pin'`)).length) return fail(res, 400, "no_pin", "Set the conductor PIN first.");
+      await conductorAccount();
+      setSession(res, CONDUCTOR_ID, true);
+      return send(res, 200, { ok: true });
+    }
     // Change your own password (the current one is not asked right after another admin set a starting password).
     if (action === "password") {
       if (me.id === CONDUCTOR_ID) return fail(res, 400, "bad_request", "Conductors use the PIN.");
