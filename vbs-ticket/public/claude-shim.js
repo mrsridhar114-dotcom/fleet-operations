@@ -30,17 +30,14 @@ html.fo-boot.fo-login body::before{content:none}`;
   }
 
   /* ---------- sign-in ----------
-     A conductor machine (set up once by an admin from the menu) opens straight to the PIN pad and asks for the PIN each
-     time the app is opened. Within one opening (switching apps, the app reloading itself) it stays open. */
-  const MACHINE_KEY = "vt-machine", OPEN_KEY = "vt-opened";
-  const isMachine = () => { try { return localStorage.getItem(MACHINE_KEY) === "1"; } catch { return false; } };
-  const markOpened = () => { try { sessionStorage.setItem(OPEN_KEY, "1"); } catch {} };
-  const wasOpened = () => { try { return sessionStorage.getItem(OPEN_KEY) === "1"; } catch { return false; } };
+     Signed in (conductor or admin), the app opens straight in. Signed out, it opens the way in used last time
+     (the PIN pad or the admin sign-in), with Back to the start screen. */
+  const LAST_KEY = "vt-last";
+  const setLast = w => { try { localStorage.setItem(LAST_KEY, w); } catch {} };
+  const lastWay = () => { try { return localStorage.getItem(LAST_KEY) || ""; } catch { return ""; } };
   let me = null;
   const ready = (async () => {
     await null; // let the rest of this file set up first
-    // A conductor machine just opened: the PIN first, every time.
-    if (isMachine() && !wasOpened()) { try { await api("auth", { action: "logout" }); } catch {} saveMe(null); showLogin(); return new Promise(() => {}); }
     try { me = (await api("auth")).user; saveMe(me); }
     catch (e) {
       if (e.status === 401) { saveMe(null); showLogin(); return new Promise(() => {}); }
@@ -185,28 +182,15 @@ html.fo-boot.fo-login body::before{content:none}`;
       $("foShow").onclick = () => { const on = $("foPw").type === "password"; $("foPw").type = on ? "text" : "password"; $("foShow").textContent = on ? "Hide" : "Show"; $("foPw").focus(); };
       $("foAdm").onclick = () => { show("admin"); setSetup(!st.adminReady); setTimeout(() => ($("foId").value ? $("foPw") : $("foId")).focus(), 30); };
       $("foSetup").onclick = () => { setSetup(true); $("foId").focus(); };
-      $("foBack").onclick = () => { if (setup && st.adminReady) return setSetup(false); if (isMachine()) return openPin(); show("start"); };
-      const toAdmin = () => { document.getElementById("foPin")?.remove(); show("admin"); setSetup(false); $("foId").focus(); };
+      $("foBack").onclick = () => { if (setup && st.adminReady) return setSetup(false); show("start"); };
       const openPin = () => {
         show("pin");
-        const back = () => { document.getElementById("foPin")?.remove(); show(isMachine() ? "admin" : "start"); };
-        const ui = pinPad({ title: "Conductor · நடத்துநர்", sub: st.pinReady ? "Enter the conductor PIN" : "The admin hasn't set the conductor PIN yet.", links: isMachine() ? [] : [["Back", back]],
+        const back = () => { document.getElementById("foPin")?.remove(); show("start"); };
+        pinPad({ title: "Conductor · நடத்துநர்", sub: st.pinReady ? "Enter the conductor PIN" : "The admin hasn't set the conductor PIN yet.", links: [["Back", back]],
           onDone: async (pin, ui) => {
-            try { await api("auth", { action: "conductorpin", pin }); markOpened(); location.reload(); }
+            try { await api("auth", { action: "conductorpin", pin }); setLast("conductor"); location.reload(); }
             catch (er) { ui.clear(); ui.err(er.message); }
           } });
-        // Conductor machine: the admin holds the title for 5 seconds to sign in as admin. Conductors aren't told.
-        if (isMachine()) {
-          const h = document.querySelector("#foPin h1"); let t = 0;
-          const stop = () => clearTimeout(t);
-          // touch-action none: on a touch screen the browser must not take the press for a scroll or text selection.
-          Object.assign(h.style, { userSelect: "none", webkitUserSelect: "none", webkitTouchCallout: "none", touchAction: "none" });
-          const start = e => { e.preventDefault(); stop(); t = setTimeout(toAdmin, 5000); };
-          h.addEventListener("pointerdown", start);
-          h.addEventListener("touchstart", start, { passive: false });
-          ["pointerup", "pointercancel", "touchend", "touchcancel"].forEach(ev => h.addEventListener(ev, stop));
-          h.addEventListener("contextmenu", e => e.preventDefault());
-        }
       };
       $("foCond").onclick = openPin;
       wrap.querySelector("form").onsubmit = async e => {
@@ -220,11 +204,12 @@ html.fo-boot.fo-login body::before{content:none}`;
             await api("auth", { action: "adminsetup", login, name: $("foName").value, password });
           } else await api("auth", { action: "adminlogin", login, password, remember: $("foKeep").checked });
           try { localStorage.setItem("fo-admin-id", login); } catch {}
-          markOpened(); location.reload();
+          setLast("admin"); location.reload();
         } catch (er) { $("foErr").textContent = er.message; $("foPw").value = ""; } finally { if ($("foGo")) $("foGo").disabled = false; }
       };
-      // Straight to the PIN pad; the start card stays hidden. The address /?admin opens the admin sign-in instead.
-      if (isMachine()) { if (new URLSearchParams(location.search).has("admin")) { show("admin"); setSetup(false); } else openPin(); return; }
+      // The way in used last time opens by itself; Back shows both.
+      if (lastWay() === "conductor") return openPin();
+      if (lastWay() === "admin" && st.adminReady) { $("foAdm").onclick(); return; }
       setTimeout(() => $("foCond").focus(), 50);
     };
     document.body ? go() : document.addEventListener("DOMContentLoaded", go);
@@ -275,7 +260,7 @@ html.fo-boot.fo-login body::before{content:none}`;
     document.body.appendChild(d);
     d.onclick = e => { if (e.target === d) d.remove(); };
     d.querySelector("[data-x]").onclick = () => d.remove();
-    d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; try { await api("auth", { action: "logout" }); } catch {} try { sessionStorage.removeItem(OPEN_KEY); } catch {} await snapClear(); location.reload(); };
+    d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; try { await api("auth", { action: "logout" }); } catch {} await snapClear(); location.reload(); };
     setTimeout(() => d.querySelector("[data-x]").focus(), 30);
   }
   function powerButtons() {

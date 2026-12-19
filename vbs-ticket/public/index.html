@@ -346,7 +346,7 @@ const tripTot = L => { const v = L.filter(x => !x.void); return { n: v.length, p
 async function closedTrips() { return (await kvGet("trips-" + todayISO() + "-" + (S.duty?.busId || ""), [])) || []; }
 async function startDuty(f) {
   const r = routeOf(f.routeId), dir = f.from === "b" ? -1 : 1;
-  S.duty = { date: todayISO(), busId: f.busId, routeId: f.routeId, conductorId: f.conductorId || "", conductorName: f.conductorName || "", trip: Math.max(1, +f.trip || 1), dir, at: dir === 1 ? 0 : r.stops.length - 1, startedAt: nowISO() };
+  S.duty = { byAcct: S.me?.id || "", date: todayISO(), busId: f.busId, routeId: f.routeId, conductorId: f.conductorId || "", conductorName: f.conductorName || "", trip: Math.max(1, +f.trip || 1), dir, at: dir === 1 ? 0 : r.stops.length - 1, startedAt: nowISO() };
   await kvSet("duty", S.duty); S.to = null; S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.view = "issue"; await loadDay(); paint();
 }
 const order = () => { const r = routeOf(S.duty.routeId), idx = r.stops.map((_, i) => i); return S.duty.dir === 1 ? idx : idx.reverse(); };
@@ -361,7 +361,7 @@ async function issue() {
     from: d.at, to: S.to, fromName: r.stops[d.at].n, toName: r.stops[S.to].n, fromTa: r.stops[d.at].ta || "", toTa: r.stops[S.to].ta || "",
     fromPr: r.stops[d.at].pn || "", toPr: r.stops[S.to].pn || "", fromPrTa: r.stops[d.at].pt || "", toPrTa: r.stops[S.to].pt || "", km: kmOf(r, d.at, S.to),
     cnt: { ...S.cnt }, fare: f, half: halfOf(r, f), stuFare: stuOf(r), lugRate: lugOf(r), amt: amountOf(r, d.at, S.to, S.cnt), pay: S.pay,
-    conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.me?.id || "", byName: who(), void: null };
+    conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.duty?.byAcct || S.me?.id || "", byName: who(), void: null };
   await IDB.put("tickets", t);
   S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash";
   await loadDay(); await sendTrip("open"); paint();
@@ -377,7 +377,7 @@ function tripDoc(status) {
   return { id, busId: d.busId, busPlate: busOf(d.busId)?.plate || "", date: d.date, trip: d.trip, dir: d.dir, routeId: d.routeId, routeName: r?.name || "",
     stops: (r?.stops || []).map(s => [s.n, num(s.km)]), start: r?.stops[d.dir === 1 ? 0 : r.stops.length - 1]?.n || "", status,
     tickets: x.n, pax: x.pax, cash: x.cash, upi: x.upi, amt: x.cash + x.upi, voids: x.voids, firstNo: L[0]?.no || "", lastNo: L.at(-1)?.no || "",
-    machine: S.machine.id, conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.me?.id || "", byName: who(),
+    machine: S.machine.id, conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.duty?.byAcct || S.me?.id || "", byName: who(),
     openedAt: L[0]?.at || nowISO(), updatedOn: nowISO(), ...(status === "closed" ? { closedAt: nowISO() } : {}),
     tk: L.map(t => [t.seq, t.time, t.from, t.to, t.cnt.full, t.cnt.half, t.cnt.stu, t.cnt.lug, t.amt, t.pay === "UPI" ? 1 : 0, t.void?.reason || "", t.void?.at || ""]) };
 }
@@ -574,8 +574,9 @@ function drawScreen() {
   app.innerHTML = head + `<main>${S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : ""}${body}</main><nav class="tabs" role="tablist">${tab("issue", "Issue", "issue")}${tab("list", "Tickets", "list")}${tab("close", "Close trip", "close")}${tab("day", "Day", "day")}</nav>`;
 }
 const roleName = () => S.acc?.admin ? "Admin" : "Conductor";
-// A conductor machine (set up by an admin from the menu) opens straight to the PIN pad.
-const isMachine = () => { try { return localStorage.getItem("vt-machine") === "1"; } catch { return false; } };
+// During a trip the conductor can hand the machine to an admin, who signs in, makes changes and gives it back. The
+// trip carries on: it stays on this phone, and its tickets keep the conductor's login.
+const handedOver = () => { try { return localStorage.getItem("vt-handover") === "1"; } catch { return false; } };
 function dutyHtml() {
   const busSel = S.M.buses.length ? S.M.buses : [], rs0 = S.M.routes, me = myConductor();
   const last = S._lastDuty || {}, q = new URLSearchParams(location.search), qb = q.get("bus");
@@ -664,7 +665,8 @@ function menuHtml() {
     <button type="button" data-a="printer">Printer · ${PR.ch ? "connected" : how === "none" ? "off" : how === "phone" ? "phone print" : "Bluetooth"}</button>
     ${office() ? `<button type="button" data-a="office">Office · routes, fares, live tickets</button>` : ""}
     <button type="button" data-a="install">Add VBS Ticket to the home screen</button>
-    ${S.acc?.admin ? `<button type="button" data-a="machine">${isMachine() ? "Make this a normal phone again" : "Make this a conductor machine"}</button>` : ""}
+    ${S.acc?.conductor && S.duty ? `<button type="button" data-a="handover">Hand the machine to the admin</button>` : ""}
+    ${S.acc?.admin && handedOver() ? `<button type="button" class="pri" data-a="handback">Give the machine back to the conductor</button>` : ""}
   </div><aside id="side"><div id="who">${esc(S.acc?.conductor ? "Conductor" : S.me?.name || "")}${S.acc?.admin ? " · Admin" : ""}</div></aside>
   <p class="sub">VBS Ticket ${document.querySelector('meta[name="app-ver"]').content} · machine ${esc(S.machine?.id || "")}</p>`;
 }
@@ -1053,13 +1055,15 @@ document.addEventListener("click", async e => {
     else if (a === "btconnect") { try { PR.dev = null; await btConnect(true); toast("Printer connected"); } catch (er) { if (er?.name !== "NotFoundError") toast(er.message || "Couldn't connect"); } }
     else if (a === "testprint") printCanvas(draw([[S.M.settings.company || "VBS", { size: 30, bold: true, align: "center" }], ["Test print · சோதனை", { size: 24, align: "center", ta: true }], ["", { rule: true }], [new Date().toLocaleString("en-IN"), { size: 20, align: "center" }]]));
     else if (a === "office") { S.view = "office"; paint(); }
-    else if (a === "machine") { const on = !isMachine();
-      dialog(on ? `<h2>Make this a conductor machine?</h2><p class="sub">From now on this machine opens straight to the PIN pad, and asks for the PIN every time the app is opened. You will be signed out now.</p><p class="sub">To sign in as admin on it later, press and hold the word <b>Conductor</b> on the PIN pad for 5 seconds.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Yes, make it</button></div>`
-        : `<h2>Make this a normal phone again?</h2><p class="sub">It will show Conductor and Admin on the first screen, and keep a conductor signed in until End duty.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Yes, make it</button></div>`,
-        (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close();
-          try { on ? localStorage.setItem("vt-machine", "1") : localStorage.removeItem("vt-machine"); } catch {}
-          if (on) { try { await api("auth", { action: "logout" }); } catch {} try { sessionStorage.removeItem("vt-opened"); } catch {} location.reload(); return; }
-          toast("This is a normal phone again"); paint(); }; }); }
+    else if (a === "handover") dialog(`<h2>Hand the machine to the admin</h2><p class="sub">The admin signs in here, makes the changes and gives the machine back. Trip ${S.duty.trip} and its tickets stay on this machine.</p>
+      <label class="f" for="hoId">Admin user ID<input id="hoId" autocapitalize="characters" autocomplete="off" maxlength="80"></label><label class="f" for="hoPw">Password<input id="hoPw" type="password" autocomplete="off" maxlength="64"></label><div id="hoMsg"></div>
+      <div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Sign in as admin</button></div>`, (d, close) => {
+        d.querySelector("[data-x]").onclick = close;
+        d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; await flush();
+          try { await api("auth", { action: "adminlogin", login: d.querySelector("#hoId").value.trim(), password: d.querySelector("#hoPw").value, remember: true });
+            try { localStorage.setItem("vt-handover", "1"); } catch {} location.reload(); }
+          catch (er) { e.target.disabled = false; d.querySelector("#hoMsg").innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }; });
+    else if (a === "handback") { b.disabled = true; await flush(); await api("auth", { action: "handback" }); try { localStorage.removeItem("vt-handover"); } catch {} location.reload(); }
     else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
     else if (a === "rnew") newRouteDialog();
     else if (a === "rdel") deleteRouteDialog();
