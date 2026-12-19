@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19f">
+<meta name="app-ver" content="2026-12-19g">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -27,6 +27,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 @media(min-width:900px){#app.wide{max-width:1180px}}
 .bar{background:var(--dark);color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;display:flex;gap:10px;align-items:center;position:sticky;top:0;z-index:5}
 .bar .t{flex:1}.bar .t b{display:block;font-size:16px;line-height:1.2}.bar .t span{font-size:12.5px;color:#aab3bb}
+.bar .so{border:1px solid #ffffff66;background:none;color:#fff;border-radius:10px;padding:9px 14px;font-weight:650;font-size:14px}
 .bar .amt{text-align:right}.bar .amt b{display:block;font-size:20px;line-height:1.1}.bar .amt span{font-size:11.5px;color:#aab3bb}
 .ib{width:44px;height:44px;border-radius:10px;border:1px solid #353c43;background:#1b1f23;color:#fff;display:grid;place-items:center;flex:none}
 .net{font-size:11.5px;display:flex;align-items:center;gap:6px;color:#aab3bb}.net i{width:8px;height:8px;border-radius:50%;background:#3ddc84;display:inline-block}.net.off i{background:#f5a524}
@@ -61,7 +62,6 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 #app.fit{height:100vh;height:100dvh;min-height:0;overflow:hidden}
 #app.fit .bar{padding:calc(5px + env(safe-area-inset-top,0px)) 10px 5px;gap:8px}#app.fit .bar .t b{font-size:15px}#app.fit .bar .t span{font-size:12px}#app.fit .ib{width:40px;height:40px}
 #app.fit main{min-height:0;overflow:hidden;padding:6px 8px;gap:6px}
-#app.fit .tabs button{height:52px}
 .fit .from{padding:4px 6px;gap:6px}.fit .from .nm{min-width:0}.fit .from .nm small{display:block;font-size:11.5px;color:var(--mut);line-height:1.2}
 .fit .from .nm b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fit .from button{min-width:42px;height:42px}
 .fit .from .lang{min-width:0;padding:0 8px;font-size:13px;font-weight:700;color:var(--redd);background:#fff}
@@ -88,10 +88,6 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row > .btn{flex:1}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);background:#fff;position:sticky;bottom:0;padding-bottom:env(safe-area-inset-bottom,0px);z-index:4}
-.tabs button{height:60px;border:0;background:none;font-size:12.5px;font-weight:650;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-.tabs button svg{width:22px;height:22px}
-.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--red)}
 .lg{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:center;font-size:14px}
 .lg .i{flex:1}.lg .i b{display:block}.lg .i span{color:var(--mut);font-size:13px}
 button.lg{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:56px}button.lg:hover{border-color:#9aa5ad;background:#fafbfc}button.lg:active{background:#f1f3f5}
@@ -281,12 +277,12 @@ async function startLinked() {
   S.db.collection("appMeta").doc("ticketing").onSnapshot(d => { S.M.settings = d.exists ? d.data() : {}; paint(); }, () => {});
   setInterval(flush, 15000); window.addEventListener("online", () => { S.online = true; flush(); paint(); }); window.addEventListener("offline", () => { S.online = false; paint(); });
 }
-// Same roles as the server (lib/access.js): Admin (everything) and Conductor (the shared login opened with the PIN).
-// Owners are always Admin.
+// Same roles as the server (lib/access.js): Admin (everything), Viewer (read only: running and closed trips, day
+// summaries) and Conductor (the shared login opened with the PIN). Owners are always Admin.
 function accessOf(rec) {
   if (S.me?.isOwner || rec?.role === "Admin" && rec.status !== "Inactive") return { admin: true };
   if (!rec || rec.status === "Inactive") return null;
-  return rec.role === "Conductor" ? { admin: false, conductor: true } : null;
+  return rec.role === "Conductor" ? { admin: false, conductor: true } : rec.role === "Viewer" ? { admin: false, viewer: true } : null;
 }
 const shiftDay = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
@@ -377,7 +373,7 @@ function tripDoc(status) {
   return { id, busId: d.busId, busPlate: busOf(d.busId)?.plate || "", date: d.date, trip: d.trip, dir: d.dir, routeId: d.routeId, routeName: r?.name || "",
     stops: (r?.stops || []).map(s => [s.n, num(s.km)]), start: r?.stops[d.dir === 1 ? 0 : r.stops.length - 1]?.n || "", status,
     tickets: x.n, pax: x.pax, cash: x.cash, upi: x.upi, amt: x.cash + x.upi, voids: x.voids, firstNo: L[0]?.no || "", lastNo: L.at(-1)?.no || "",
-    machine: S.machine.id, conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.duty?.byAcct || S.me?.id || "", byName: who(),
+    atStop: r?.stops[d.at]?.n || "", machine: S.machine.id, conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.duty?.byAcct || S.me?.id || "", byName: who(),
     openedAt: L[0]?.at || nowISO(), updatedOn: nowISO(), ...(status === "closed" ? { closedAt: nowISO() } : {}),
     tk: L.map(t => [t.seq, t.time, t.from, t.to, t.cnt.full, t.cnt.half, t.cnt.stu, t.cnt.lug, t.amt, t.pay === "UPI" ? 1 : 0, t.void?.reason || "", t.void?.at || ""]) };
 }
@@ -532,10 +528,6 @@ function qrCanvas(text) {
 
 /* ================= screens ================= */
 const ICON = {
-  issue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2.5a2.5 2.5 0 0 0 0 5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg>',
-  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
-  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>',
-  day: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   menu: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
 };
 function topBar(title, sub, right = "") {
@@ -567,8 +559,9 @@ function drawScreen() {
   const app = $("app"); app.classList.toggle("wide", S.view === "office"); app.classList.remove("fit");
   if (!S.me) return app.innerHTML = `<div class="boot"><div><b style="font-size:22px">VBS Ticket</b><p class="sub">Signing in…</p></div></div>`;
   if (S.acc === null && S.myRec !== undefined) return app.innerHTML = topBar("VBS Ticket", S.me?.name || "") + `<main><div class="card"><h2>No access</h2><p class="sub">This login has been turned off. Ask the admin.</p></div>${menuHtml()}</main>`;
+  if (S.acc?.viewer && S.view !== "menu") return app.innerHTML = viewerHtml();
   if (S.view === "office" && office()) return app.innerHTML = officeHtml();
-  if (S.view === "menu") return app.innerHTML = topBar("Menu", roleName()) + `<main>${menuHtml()}</main>`;
+  if (S.view === "menu") return app.innerHTML = topBar("Menu", roleName(), `<button type="button" class="so" data-a="signout">Sign out</button>`) + `<main>${menuHtml()}</main>`;
   if (S.view === "printer") return app.innerHTML = topBar("Printer", PR.ch ? "Connected: " + PR.name : "Not connected") + `<main>${printerHtml()}</main>`;
   if (!S.duty || S.duty.date !== todayISO() || !routeOf(S.duty.routeId) || (!busOf(S.duty.busId) && S.M.buses.length)) return app.innerHTML = dutyHtml();
   const r = routeOf(S.duty.routeId), b = busOf(S.duty.busId), x = tripTot(S.trip), dayX = tripTot(S.day);
@@ -577,10 +570,10 @@ function drawScreen() {
   const body = S.view === "list" ? listHtml(r) : S.view === "close" ? closeHtml(r, x) : S.view === "day" ? dayHtml(dayX) : issueHtml(r);
   app.classList.toggle("fit", !["list", "close", "day"].includes(S.view));
   if (app.classList.contains("fit")) requestAnimationFrame(fitNames);
-  const tab = (v, l, i) => `<button type="button" role="tab" data-v="${v}" aria-selected="${S.view === v}">${ICON[i]}${l}</button>`;
-  app.innerHTML = head + `<main>${S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : ""}${body}</main><nav class="tabs" role="tablist">${tab("issue", "Issue", "issue")}${tab("list", "Tickets", "list")}${tab("close", "Close trip", "close")}${tab("day", "Day", "day")}</nav>`;
+  const back = S.view === "issue" ? "" : `<button type="button" class="btn" data-v="issue">‹ Back to issuing tickets</button>`;
+  app.innerHTML = head + `<main>${S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : ""}${back}${body}</main>`;
 }
-const roleName = () => S.acc?.admin ? "Admin" : "Conductor";
+const roleName = () => S.acc?.admin ? "Admin" : S.acc?.viewer ? "Viewer · read only" : "Conductor";
 // During a trip the conductor can hand the machine to an admin, who signs in, makes changes and gives it back. The
 // trip carries on: it stays on this phone, and its tickets keep the conductor's login.
 const handedOver = () => { try { return localStorage.getItem("vt-handover") === "1"; } catch { return false; } };
@@ -627,7 +620,7 @@ function issueHtml(r) {
   const price = k => f == null ? "" : k === "full" ? rs(f) : k === "half" ? rs(halfOf(r, f)) : k === "stu" ? rs(stuOf(r)) : rs(lugOf(r));
   const cols = A.length <= 4 ? 2 : A.length <= 9 ? 3 : A.length <= 20 ? 4 : 5; // the stops share the space left; more stops, more columns
   const sub = (fi, i) => cols >= 5 || !kmOf(r, d.at, i) ? rs(fi) : `${rs(fi)} · ${kmOf(r, d.at, i)} km`; // no "0 km" on routes without km
-  return `<div class="from"><button type="button" data-a="prev" aria-label="Previous stop"${p === 0 ? " disabled" : ""}>‹</button><div class="nm"><small>Bus is at · ஏறும் இடம்</small><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, d.at))}</b><small>${num(r.stops[d.at].km)} km on the route</small></div><button type="button" class="lang" data-a="lang" aria-label="${S.ta ? "Show names in English" : "Show names in Tamil"}">${S.ta ? "Eng" : "தமிழ்"}</button><button type="button" class="nx" data-a="next"${p >= o.length - 2 ? " disabled" : ""}>Next ›</button></div>
+  return `<div class="from">${S.acc?.admin ? `<button type="button" data-a="prev" aria-label="Previous stop"${p === 0 ? " disabled" : ""}>‹</button>` : ""}<div class="nm"><small>Bus is at · ஏறும் இடம்</small><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, d.at))}</b><small>${num(r.stops[d.at].km)} km on the route</small></div><button type="button" class="lang" data-a="lang" aria-label="${S.ta ? "Show names in English" : "Show names in Tamil"}">${S.ta ? "Eng" : "தமிழ்"}</button><button type="button" class="nx" data-a="next"${p >= o.length - 2 ? " disabled" : ""}>Next ›</button></div>
   <section class="dsec"><div class="lbl"><span>Going to · இறங்கும் இடம்</span>${noFare ? `<span class="nf">${noFare === A.length ? "No fares from here · ask the office" : `${noFare} without fare · ask the office`}</span>` : `<span>${f != null ? `${kmOf(r, d.at, S.to)} km · full ${rs(f)}` : ""}</span>`}</div>
     <div class="dest" style="--cols:${cols}">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "No fare"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"${r.stops[i].m ? ` class="main" aria-description="Main stop"` : ""}><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${sub(fi, i)}</small></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div></section>
   <section class="psec"><div class="lbl"><span>Passengers</span><button type="button" data-a="clr">Clear</button></div>
@@ -667,14 +660,18 @@ function dayHtml() {
 }
 function menuHtml() {
   const how = S._printHow || "bt";
+  if (S.acc?.viewer) return `<div class="menu"><button type="button" data-v="issue">Back to the trips</button></div>
+  <aside id="side"><div id="who">${esc(S.me?.name || "")} · Viewer (read only)</div></aside>
+  <p class="sub">VBS Ticket ${document.querySelector('meta[name="app-ver"]').content}</p>`;
   return `<div class="menu">
-    ${S.duty ? `<button type="button" data-v="issue">Back to tickets</button>` : ""}
+    ${S.duty ? `<button type="button" data-v="issue">Back to issuing tickets</button>
+    <button type="button" data-v="list">Tickets of this trip</button>
+    <button type="button" data-v="close">Close trip ${S.duty.trip}</button>
+    <button type="button" data-v="day">Day summary · End duty</button>` : ""}
     <button type="button" data-a="printer">Printer · ${PR.ch ? "connected" : how === "none" ? "off" : how === "phone" ? "phone print" : "Bluetooth"}</button>
     ${office() ? `<button type="button" data-a="office">Office · routes, fares, live tickets</button>` : ""}
-    <button type="button" data-a="install">Add VBS Ticket to the home screen</button>
     ${S.acc?.conductor && S.duty ? `<button type="button" data-a="handover">Hand the machine to the admin</button>` : ""}
     ${S.acc?.admin && handedOver() ? `<button type="button" class="pri" data-a="handback">Give the machine back to the conductor</button>` : ""}
-    <button type="button" data-a="signout">Sign out · back to the start screen</button>
   </div><aside id="side"><div id="who">${esc(S.acc?.conductor ? "Conductor" : S.me?.name || "")}${S.acc?.admin ? " · Admin" : ""}</div></aside>
   <p class="sub">VBS Ticket ${document.querySelector('meta[name="app-ver"]').content} · machine ${esc(S.machine?.id || "")}</p>`;
 }
@@ -694,6 +691,45 @@ function officeHtml() {
   const body = t === "routes" ? routesHtml() : t === "settings" ? settingsHtml() : liveHtml();
   return topBar("Office", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Tickets & trips")}${tab("routes", "Routes & fares")}${tab("settings", "Settings")}</div>${body}
     <button type="button" class="btn" data-v="issue">Back to ticket machine</button></main>`;
+}
+/* ================= viewer (read only) =================
+   Three tabs: Live (trips running now, with their latest tickets), Closed today, and Day summary (any date of the last
+   two months, by bus). The trips come from the server and refresh by themselves. */
+function viewerHtml() {
+  const v = S.viewer ||= { tab: "live", date: todayISO(), open: "" }, tab = (k, l) => `<button type="button" role="tab" data-vtab="${k}" aria-selected="${v.tab === k}">${l}</button>`;
+  const today = (S.M.trips || []).filter(x => x.date === todayISO());
+  const body = v.tab === "closed" ? viewerClosed(today.filter(x => x.status === "closed")) : v.tab === "day" ? viewerDay() : viewerLive(today.filter(x => x.status !== "closed"));
+  return topBar("VBS Ticket", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Live")}${tab("closed", "Closed today")}${tab("day", "Day summary")}</div>${body}</main>`;
+}
+const vMoney = x => `<div class="kv"><div><span>Collection</span><b>${rs(x.cash + x.upi)}</b></div><div><span>Tickets · passengers</span><b>${x.n} · ${x.pax}</b></div><div><span>Cash</span><b>${rs(x.cash)}</b></div><div><span>UPI</span><b>${rs(x.upi)}</b></div></div>`;
+function viewerLive(L) {
+  L = [...L].sort((a, b) => String(a.busPlate).localeCompare(String(b.busPlate)) || a.trip - b.trip);
+  if (!L.length) return `<div class="card"><h3>No trips running now</h3><p class="sub">A trip shows here as soon as its conductor issues the first ticket. It refreshes by itself.</p></div>`;
+  const all = L.flatMap(expandTrip), x = tripTot(all);
+  return `<div class="card"><h3>Running now · ${L.length} trip${L.length === 1 ? "" : "s"}</h3>${vMoney(x)}</div>` + L.map(t => {
+    const T = expandTrip(t).sort((a, b) => b.seq - a.seq), y = tripTot(T), last = T[0], open = S.viewer.open === t.id;
+    return `<div class="card" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap"><h3 style="margin:0">${esc(t.busPlate)} · Trip ${t.trip}</h3><b>${rs(y.cash + y.upi)}</b></div>
+      <p class="sub" style="margin:0">${esc(t.routeName || "")}${t.conductorName ? ` · ${esc(t.conductorName)}` : ""}${t.atStop ? ` · now at <b>${esc(t.atStop)}</b>` : ""}</p>
+      <p class="sub" style="margin:0">${y.n} tickets · ${y.pax} pax · cash ${rs(y.cash)} · UPI ${rs(y.upi)}${y.voids ? ` · ${y.voids} void` : ""}${last ? ` · last ticket ${esc(last.time)}` : ""}</p>
+      <button type="button" class="btn sm" data-vopen="${esc(t.id)}" style="align-self:flex-start">${open ? "Hide tickets" : "Show tickets"}</button>
+      ${open ? T.map(k => `<div class="lg${k.void ? " void" : ""}"><div class="i"><b>${esc(String(k.no).split("-").pop())} · ${esc(k.fromName)} → ${esc(k.toName)} · ${rs(k.amt)}</b><span>${esc(k.time)} · ${paxTxt(k.cnt)} · ${esc(k.pay)}${k.void ? ` · Void: ${esc(k.void.reason || "")}` : ""}</span></div></div>`).join("") : ""}</div>`;
+  }).join("");
+}
+function viewerClosed(L) {
+  L = [...L].sort((a, b) => String(a.busPlate).localeCompare(String(b.busPlate)) || a.trip - b.trip);
+  const x = L.reduce((s, t) => ({ n: s.n + (t.tickets || 0), pax: s.pax + (t.pax || 0), cash: s.cash + (t.cash || 0), upi: s.upi + (t.upi || 0) }), { n: 0, pax: 0, cash: 0, upi: 0 });
+  return `<div class="card"><h3>Closed today · ${dmy(todayISO())}</h3>${vMoney(x)}</div>
+  <div class="card" style="display:flex;flex-direction:column;gap:6px"><h3>Trips</h3>${L.map(t => `<div class="lg"><div class="i"><b>${esc(t.busPlate)} · Trip ${t.trip} · ${rs(t.amt)}</b><span>${esc(t.conductorName || "")}${t.closedAt ? ` · closed ${hm(new Date(t.closedAt))}` : ""} · ${t.tickets} tickets · ${t.pax} pax · cash ${rs(t.cash)} · UPI ${rs(t.upi)}</span><span class="${/^not sent/.test(t.sheet || "") ? "warnt" : ""}">${esc(sheetSay(t.sheet))}</span></div></div>`).join("") || `<p class="sub">No trips closed yet today.</p>`}</div>`;
+}
+function viewerDay() {
+  const v = S.viewer, L = (S.M.trips || []).filter(x => x.date === v.date && x.status === "closed"), open = (S.M.trips || []).filter(x => x.date === v.date && x.status !== "closed").length, by = new Map();
+  for (const t of L) { const b = by.get(t.busId) || { plate: t.busPlate, trips: 0, n: 0, pax: 0, cash: 0, upi: 0 }; b.trips++; b.n += t.tickets || 0; b.pax += t.pax || 0; b.cash += t.cash || 0; b.upi += t.upi || 0; by.set(t.busId, b); }
+  const B = [...by.values()].sort((a, b) => String(a.plate).localeCompare(String(b.plate))), x = B.reduce((s, b) => ({ n: s.n + b.n, pax: s.pax + b.pax, cash: s.cash + b.cash, upi: s.upi + b.upi }), { n: 0, pax: 0, cash: 0, upi: 0 });
+  return `<div class="card"><label class="f" for="vDate">Date<input type="date" id="vDate" value="${esc(v.date)}" max="${todayISO()}" min="${shiftDay(todayISO(), -62)}"></label>
+    <h3 style="margin:10px 0 0">${dmy(v.date)} · ${L.length} closed trip${L.length === 1 ? "" : "s"}</h3>${vMoney(x)}${open ? `<div class="msg" style="margin-top:8px">${open} trip${open === 1 ? " is" : "s are"} still running on this day and not counted yet.</div>` : ""}</div>
+  <div class="card"><h3>By bus</h3><div class="scroll"><table class="t"><thead><tr><th>Bus</th><th class="n">Trips</th><th class="n">Tickets</th><th class="n">Pax</th><th class="n">Cash</th><th class="n">UPI</th><th class="n">Total</th></tr></thead><tbody>
+  ${B.map(b => `<tr><td>${esc(b.plate)}</td><td class="n">${b.trips}</td><td class="n">${b.n}</td><td class="n">${b.pax}</td><td class="n">${rs(b.cash)}</td><td class="n">${rs(b.upi)}</td><td class="n"><b>${rs(b.cash + b.upi)}</b></td></tr>`).join("") || `<tr><td colspan="7" class="sub">No closed trips on this day.</td></tr>`}</tbody></table></div>
+  <div class="row" style="margin-top:10px"><button type="button" class="btn" data-a="csvviewer">Download this day's tickets (CSV)</button></div></div>`;
 }
 function officeData() {
   const date = S.office.date;
@@ -787,16 +823,16 @@ function pinCard() {
 }
 // Admins: their own logins for VBS Ticket (user ID and password), separate from Fleet Operations.
 function usersCard() {
-  const U = [...(S.M.users || [])].filter(u => u.role === "Admin").sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Admins</h3>
-    <p class="sub">Admins sign in with a user ID and password and can do everything. These are not Fleet Operations logins.</p>
-    ${U.map(u => `<div class="lg${u.status === "Inactive" ? " void" : ""}"><div class="i"><b>${esc(u.name || "")}</b><span>${esc(u.login || u.email || "")}${u.status === "Inactive" ? " · turned off" : ""}</span></div>
-      ${u.login ? `<button type="button" class="btn sm" data-upw="${esc(u.id)}">New password</button>` : ""}<button type="button" class="btn sm" data-uon="${esc(u.id)}">${u.status === "Inactive" ? "Turn on" : "Turn off"}</button></div>`).join("") || `<p class="sub">No other admins. You are signed in as the owner.</p>`}
-    <h3 style="margin-top:6px">Add an admin</h3>
+  const U = [...(S.M.users || [])].filter(u => u.role === "Admin" || u.role === "Viewer").sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Users</h3>
+    <p class="sub">Office logins, with a user ID and password. <b>Admin</b> can do everything. <b>Viewer</b> only sees the running trips, the closed trips and the day summaries, and can't change anything. These are not Fleet Operations logins.</p>
+    ${U.map(u => `<div class="lg${u.status === "Inactive" ? " void" : ""}"><div class="i"><b>${esc(u.name || "")} · ${esc(u.role)}</b><span>${esc(u.login || u.email || "")}${u.status === "Inactive" ? " · turned off" : ""}</span></div>
+      ${u.login ? `<button type="button" class="btn sm" data-upw="${esc(u.id)}">New password</button>` : ""}<button type="button" class="btn sm" data-uon="${esc(u.id)}">${u.status === "Inactive" ? "Turn on" : "Turn off"}</button></div>`).join("") || `<p class="sub">No other users. You are signed in as the owner.</p>`}
+    <h3 style="margin-top:6px">Add a user</h3>
     <div class="grid2"><label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin">User ID<input id="nuLogin" maxlength="20" autocapitalize="characters" placeholder="e.g. RAJAOFFICE"></label>
-      <label class="f" for="nuPw">Starting password<input id="nuPw" type="text" autocomplete="off" maxlength="40" placeholder="6 or more characters"></label></div>
+      <label class="f" for="nuRole">Role<select id="nuRole"><option value="Viewer">Viewer · read only</option><option value="Admin">Admin · everything</option></select></label><label class="f" for="nuPw">Starting password<input id="nuPw" type="text" autocomplete="off" maxlength="40" placeholder="6 or more characters"></label></div>
     <p class="sub" style="margin:0">They choose their own password when they first sign in.</p>
-    <button type="button" class="btn dark" data-a="uadd">Add admin</button><div id="nuMsg"></div></div>`;
+    <button type="button" class="btn dark" data-a="uadd">Add user</button><div id="nuMsg"></div></div>`;
 }
 async function api(path, body) {
   const r = await fetch("/api/" + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -830,7 +866,6 @@ function voidDialog(t) {
     d.querySelector("[data-ok]").onclick = () => { const w = d.querySelector("#vwOther").value.trim(); if (!w) return; close(); voidTicket(t, w); };
   });
 }
-let installEvt = null; window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
 
 /* ================= CSV ================= */
 function csv(rows) { return "\ufeff" + rows.map(r => r.map(v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n"); }
@@ -1032,6 +1067,8 @@ document.addEventListener("click", async e => {
     if (D.void) { const t = S.trip.find(x => x.id === D.void); if (t) voidDialog(t); return; }
     if (D.reprint) { const t = S.day.find(x => x.id === D.reprint); if (t) printTicket(t, true); return; }
     if (D.how) { S._printHow = D.how; await kvSet("printHow", D.how); paint(); return; }
+    if (D.vtab) { S.viewer.tab = D.vtab; paint(); return; }
+    if (D.vopen) { S.viewer.open = S.viewer.open === D.vopen ? "" : D.vopen; paint(); return; }
     if (D.otab) { S.office.tab = D.otab; S.office.edit = null; paint(); if (D.otab === "settings") linkStatus(); return; }
     if (D.open && !e.target.closest("button")) { S.office.open = S.office.open === D.open ? null : D.open; paint(); return; }
     if (D.redit) { openRoute(clone(routeOf(D.redit))); return; }
@@ -1051,13 +1088,15 @@ document.addEventListener("click", async e => {
     const a = D.a; if (!a) return;
     if (a === "menu") { S.view = S.view === "menu" ? "issue" : "menu"; paint(); }
     else if (a === "lang") { S.ta = !S.ta; kvSet("ta", S.ta); paint(); }
-    else if (a === "next" || a === "prev") { const o = order(), p = o.indexOf(S.duty.at), q = p + (a === "next" ? 1 : -1); if (q >= 0 && q < o.length) { S.duty.at = o[q]; kvSet("duty", S.duty); } paint(); }
+    else if (a === "next" || a === "prev") { if (a === "prev" && !S.acc?.admin) return; // conductors move forward only
+      const o = order(), p = o.indexOf(S.duty.at), q = p + (a === "next" ? 1 : -1); if (q >= 0 && q < o.length) { S.duty.at = o[q]; kvSet("duty", S.duty); sendTrip("open"); } paint(); }
     else if (a === "clr") { S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; paint(); }
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
     else if (a === "closetrip") { b.disabled = true; await closeTrip(); S._closed = await closedTrips(); S._nextTrip = S.duty.trip; paint(); }
     else if (a === "endduty") { dialog(`<h2>End today's duty?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.acc?.conductor ? " The phone then goes back to the PIN screen for the next conductor." : ""} ${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>End duty</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); endDuty(); }; }); }
     else if (a === "printday") { const L = S._closed || [], x = tripTot(S.day); printCanvas(draw([[S.M.settings.company || "VBS", { size: 28, bold: true, align: "center" }], [`Day summary · ${dmy(todayISO())}`, { size: 24, bold: true, align: "center" }], [busOf(S.duty.busId)?.plate || "", { size: 20, align: "center" }], ["", { rule: true }], ...L.map(t => ["", { pair: [`Trip ${t.trip} · ${t.tickets} tk`, rs(t.amt)] }]), ["", { rule: true }], ["", { pair: ["Cash", rs(x.cash)] }], ["", { pair: ["UPI", rs(x.upi)] }], ["", { pair: ["TOTAL", rs(x.cash + x.upi)], size: 30, bold: true }], ["", { pair: ["Passengers", String(x.pax)] }]])); }
     else if (a === "csvday") saveFile(`tickets_${(busOf(S.duty.busId)?.plate || "bus").replace(/\W+/g, "")}_${dmy(todayISO()).replace(/\//g, "-")}.csv`, csv(ticketRows([...S.day])));
+    else if (a === "csvviewer") { const T = (S.M.trips || []).filter(x => x.date === S.viewer.date); saveFile(`tickets_${dmy(S.viewer.date).replace(/\//g, "-")}.csv`, csv(ticketRows(T.flatMap(expandTrip)))); }
     else if (a === "csvoffice") { const { tickets } = officeData(); saveFile(`tickets_${dmy(S.office.date).replace(/\//g, "-")}.csv`, csv(ticketRows(tickets.filter(t => !S.office.bus || t.busId === S.office.bus)))); }
     else if (a === "printer") { S.view = "printer"; paint(); }
     else if (a === "btconnect") { try { PR.dev = null; await btConnect(true); toast("Printer connected"); } catch (er) { if (er?.name !== "NotFoundError") toast(er.message || "Couldn't connect"); } }
@@ -1073,9 +1112,8 @@ document.addEventListener("click", async e => {
           catch (er) { e.target.disabled = false; d.querySelector("#hoMsg").innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }; });
     else if (a === "signout") dialog(`<h2>Sign out?</h2><p class="sub">The app goes back to the start screen (Conductor or Admin).${S.duty ? ` Trip ${S.duty.trip} and its tickets stay on this phone; the next conductor carries on with it after the PIN.` : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Sign out</button></div>`,
       (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; await flush();
-        try { await api("auth", { action: "logout" }); } catch {} try { localStorage.removeItem("vt-last"); localStorage.removeItem("vt-handover"); } catch {} location.reload(); }; });
+        try { await api("auth", { action: "logout" }); } catch {} try { localStorage.removeItem("vt-last"); localStorage.removeItem("vt-handover"); localStorage.removeItem("fo-me"); indexedDB.deleteDatabase("fo-cache"); } catch {} location.reload(); }; });
     else if (a === "handback") { b.disabled = true; await flush(); await api("auth", { action: "handback" }); try { localStorage.removeItem("vt-handover"); } catch {} location.reload(); }
-    else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
     else if (a === "rnew") newRouteDialog();
     else if (a === "rdel") deleteRouteDialog();
     else if (a === "rsample") { await saveRoute({ ...clone(SAMPLE_ROUTE), id: "r" + uid() }); toast("Sample route added. Check the km and fares."); paint(); }
@@ -1101,13 +1139,13 @@ document.addEventListener("click", async e => {
       (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async ev => { ev.target.disabled = true;
         try { const r = await api("link", { op: "purge" }); close(); toast(`${r.removed} ticket record${r.removed === 1 ? "" : "s"} removed from Fleet Operations`, 4000); }
         catch (er) { ev.target.disabled = false; d.querySelector("h2").insertAdjacentHTML("afterend", `<div class="msg bad">${esc(er.message)}</div>`); } }; });
-    else if (a === "uadd") { const name = $("nuName").value.trim(), login = $("nuLogin").value.trim(), pw = $("nuPw").value, m = $("nuMsg");
+    else if (a === "uadd") { const name = $("nuName").value.trim(), login = $("nuLogin").value.trim(), pw = $("nuPw").value, role = $("nuRole").value === "Admin" ? "Admin" : "Viewer", m = $("nuMsg");
       if (!name || !login || !pw) { m.innerHTML = `<div class="msg bad">Enter the name, a user ID and a starting password.</div>`; return; }
       b.disabled = true;
       try { const r = await api("auth", { action: "idset", login, name, password: pw });
         const old = (S.M.users || []).find(u => u.accountId === r.id), id = old?.id || "u" + uid();
-        await S.db.collection("appUsers").doc(id).set({ ...(old || {}), id, name, login: r.login, role: "Admin", status: "Active", accountId: r.id });
-        toast(`${name} can sign in as admin with ${r.login}`, 4000); paint(); }
+        await S.db.collection("appUsers").doc(id).set({ ...(old || {}), id, name, login: r.login, role, status: "Active", accountId: r.id });
+        toast(`${name} can sign in as ${role === "Admin" ? "admin" : "viewer"} with ${r.login}`, 4000); paint(); }
       catch (er) { b.disabled = false; m.innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("The PIN is 4 digits"); b.disabled = true; try { await api("auth", { action: "conductorpinset", pin: v }); S.office.pinReady = true; toast("Conductor PIN saved. Give it to the conductors.", 4000); } catch (er) { toast(er.message, 4200); } paint(); }
   } catch (er) { console.error(er); toast(er?.message ? "Couldn't do that: " + er.message : "Something went wrong. Try again.", 4200); paint(); }
@@ -1238,6 +1276,7 @@ document.addEventListener("submit", async e => {
 document.addEventListener("change", async e => {
   const t = e.target;
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
+  if (t.id === "vDate") { S.viewer.date = t.value || todayISO(); paint(); return; }
   if (t.id === "ofDate") { S.office.date = t.value || todayISO(); paint(); }
   else if (t.id === "ofBus") { S.office.bus = t.value; paint(); }
   else if (t.id === "prTrip") { S._printTrip = t.checked; kvSet("printTrip", t.checked); }

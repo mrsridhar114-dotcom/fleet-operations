@@ -83,7 +83,6 @@ html.fo-boot.fo-login body::before{content:none}`;
     store.colls = new Map(x.colls.map(([c, rows]) => [c, new Map(rows)])); store.ver = x.ver; store.scope = x.scope;
     notify(new Set(["*"])); return true;
   }
-  const snapClear = () => { saveMe(null); return kv("del", "snap").catch(() => {}); };
   function showOffline() {
     document.documentElement.classList.add("fo-login");
     const go = () => { const d = document.createElement("div"); d.id = "foLogin";
@@ -157,8 +156,8 @@ html.fo-boot.fo-login body::before{content:none}`;
       wrap.innerHTML = `<style>${css}</style>
         <div class="card" id="foStart"><h1>VBS Ticket</h1><p>Choose how you are using the ticket machine.</p>
           <button type="button" class="way" id="foCond"><i aria-hidden="true">🎫</i><span><b>Conductor · நடத்துநர்</b>Enter the PIN and start duty</span></button>
-          <button type="button" class="way" id="foAdm"><i aria-hidden="true">🔒</i><span><b>Admin</b>User ID and password</span></button></div>
-        <form novalidate id="foAdmF" hidden><h1 id="foT">Admin sign-in</h1><p id="foSub">Enter your user ID and password.</p>
+          <button type="button" class="way" id="foAdm"><i aria-hidden="true">🔒</i><span><b>Office</b>Admin or viewer · user ID and password</span></button></div>
+        <form novalidate id="foAdmF" hidden><h1 id="foT">Office sign-in</h1><p id="foSub">Enter your user ID and password.</p>
           <label>User ID<input id="foId" type="text" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80"></label>
           <label id="foNameL" hidden>Your name<input id="foName" autocomplete="name" maxlength="80"></label>
           <label>Password<span class="pw"><input id="foPw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64"><button type="button" class="show" id="foShow" aria-label="Show password">Show</button></span></label>
@@ -166,7 +165,7 @@ html.fo-boot.fo-login body::before{content:none}`;
           <label class="keep" id="foKeepL"><input type="checkbox" id="foKeep" checked>Keep me signed in on this device</label>
           <div class="err" id="foErr" role="alert"></div><button type="submit" id="foGo">Sign in</button>
           <button type="button" class="lnk" id="foSetup"${st.adminReady ? " hidden" : ""}>First time? Set up the admin</button>
-          <p id="foHelp" style="font-size:13px">Forgot your password? Another admin can set a new one in Office › Settings › Admins.</p>
+          <p id="foHelp" style="font-size:13px">Forgot your password? An admin can set a new one in Office › Settings › Users.</p>
           <button type="button" class="lnk" id="foBack">Back</button></form>`;
       document.body.appendChild(wrap);
       const $ = id => document.getElementById(id);
@@ -174,7 +173,7 @@ html.fo-boot.fo-login body::before{content:none}`;
       const show = which => { $("foStart").hidden = which !== "start"; $("foAdmF").hidden = which !== "admin"; wrap.hidden = which === "pin"; };
       const setSetup = on => {
         setup = on; $("foNameL").hidden = !on; $("foPw2L").hidden = !on; $("foKeepL").hidden = on; $("foSetup").hidden = on || st.adminReady; $("foHelp").hidden = on;
-        $("foT").textContent = on ? "Set up the admin" : "Admin sign-in";
+        $("foT").textContent = on ? "Set up the admin" : "Office sign-in";
         $("foSub").textContent = on ? "Use the user ID written in Vercel's OWNER_EMAILS setting, and choose a password of 8 characters or more." : "Enter your user ID and password.";
         $("foGo").textContent = on ? "Set up and sign in" : "Sign in"; $("foPw").autocomplete = on ? "new-password" : "current-password"; $("foErr").textContent = "";
       };
@@ -223,7 +222,6 @@ html.fo-boot.fo-login body::before{content:none}`;
     if (!me.conductor) btn("Change password", () => newPassword(false));
     if (me.admin) btn("Recently deleted", recycleBin);
     who.after(box);
-    powerButtons();
   }
   // Choose a new password: after another admin set a starting password (forced), or from the side menu.
   function newPassword(forced) {
@@ -249,33 +247,6 @@ html.fo-boot.fo-login body::before{content:none}`;
     setTimeout(() => d.querySelector("input").focus(), 50);
   }
 
-  // Sign out: a power icon at the top of the side menu, next to "Fleet Operations" (on phones, seen when the menu is open). Asks first.
-  const POWER_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>`;
-  function signOutAsk() {
-    const d = document.createElement("div");
-    d.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px";
-    d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Sign out" style="background:var(--surface,#fff);color:var(--ink,#18212b);border-radius:12px;padding:20px;width:min(340px,100%);display:flex;flex-direction:column;gap:14px;font-size:15px">
-      <b style="font-size:17px">Sign out?</b><span style="color:var(--muted,#5c6977);font-size:14px">${me?.conductor ? "The next conductor enters the PIN to start. Tickets not sent yet stay on this phone." : "You'll need your user ID and password, and signal, to sign in again."}</span>
-      <div style="display:flex;gap:8px"><button type="button" class="btn" data-x style="flex:1">Cancel</button><button type="button" class="btn danger" data-ok style="flex:1">Sign out</button></div></div>`;
-    document.body.appendChild(d);
-    d.onclick = e => { if (e.target === d) d.remove(); };
-    d.querySelector("[data-x]").onclick = () => d.remove();
-    d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; try { await api("auth", { action: "logout" }); } catch {} try { localStorage.removeItem(LAST_KEY); localStorage.removeItem("vt-handover"); } catch {} await snapClear(); location.reload(); };
-    setTimeout(() => d.querySelector("[data-x]").focus(), 30);
-  }
-  function powerButtons() {
-    if (document.getElementById("foPowerCss")) return;
-    const st = document.createElement("style"); st.id = "foPowerCss";
-    st.textContent = `.fo-power{display:inline-grid;place-items:center;width:38px;height:38px;padding:0!important;border-radius:8px;border:1px solid var(--side-line,#24323f)!important;background:none;color:var(--side-ink,#dbe4ec)!important;cursor:pointer;flex:none}
-.fo-power:hover,.fo-power:focus-visible{border-color:var(--danger,#b3261e)!important;color:#ff8a80!important}
-.side .fo-power{position:absolute;top:calc(17px + env(safe-area-inset-top,0px));right:10px;z-index:2;width:32px;height:32px}
-.side .fo-power svg{width:17px;height:17px}
-.side .brand{padding-right:46px}.side .brand .mark{white-space:nowrap;font-size:21px}
-@media (max-width:860px){.side .fo-power{top:calc(17px + env(safe-area-inset-top,0px))}}`;
-    document.head.appendChild(st);
-    const mk = () => { const b = document.createElement("button"); b.type = "button"; b.className = "fo-power"; b.title = "Sign out"; b.setAttribute("aria-label", "Sign out"); b.innerHTML = POWER_SVG; b.onclick = signOutAsk; return b; };
-    const side = document.getElementById("side"); if (side) side.prepend(mk());
-  }
   function dialog(html, onOk) {
     const d = document.createElement("div");
     d.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px";
