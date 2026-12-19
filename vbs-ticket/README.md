@@ -19,12 +19,17 @@ amount goes into that bus's route bus trip sheet in Fleet Operations (Trip 1–5
 5. Office › Settings › Link to Fleet Operations: check it says Connected, then **Move ticket data from Fleet Operations**.
    Check routes, fares and buses, then **Remove ticket data from Fleet Operations**.
 6. Office › Settings › Conductor PIN: set the 4-digit PIN all conductors use, and give it to them. Office › Settings ›
-   Admins: add other admins (user ID and starting password).
+   Users: add admins or viewers (user ID, role and starting password).
 
 ## Two ways in
 
 - **Conductor** — taps Conductor and enters the one PIN the admin set. He picks the bus, route and his name when he starts
   duty. At End duty the phone goes back to the start screen for the next conductor. Changing the PIN signs every
   conductor phone out.
-- **Admin** — user ID and password; can do everything: buses, conductors, routes and fares, settings, all trips, the
-  conductor PIN, the Fleet Operations link and other admins. The server enforces this in `lib/access.js`.
+- **Admin** (start screen: Office) — user ID and password; can do everything: buses, conductors, routes and fares,
+  settings, all trips, the conductor PIN, the Fleet Operations link and the users.
+- **Viewer** (start screen: Office) — user ID and password, read only: Live (trips running now and their tickets),
+  Closed today, and Day summary by bus for any of the last two months. Changes nothing.
+
+The server enforces these in `lib/access.js`. During a trip the conductor can hand the machine to an admin (Menu), who
+gives it back without the PIN.
