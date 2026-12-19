@@ -10,17 +10,21 @@ amount goes into that bus's route bus trip sheet in Fleet Operations (Trip 1–5
 2. Storage: add a Neon Postgres database to the project (this sets `DATABASE_URL`). Tables are created on first use.
 3. Environment Variables of this project:
    - `SESSION_SECRET` — any long random text (at least 32 characters), used to sign the sign-in cookie.
-   - `OWNER_EMAILS` — the owner's email address(es), comma separated. They are always Admin.
+   - `OWNER_EMAILS` — the owner's admin user ID (for example `SRIDHAR`), or several, comma separated. They are always Admin.
    - `FLEET_URL` — the Fleet Operations site, e.g. `https://fleet-operations-seven.vercel.app`.
    - `TICKET_LINK_KEY` — a long random text (at least 32 characters). Put **the same value** in the Fleet Operations
      project's Environment Variables, then redeploy Fleet Operations.
-   - Optional, for "Forgot password?" emails: `GMAIL_USER`, `GMAIL_APP_PASSWORD`.
-4. Deploy, open the new site, choose "Shared with the office" and sign up with the owner email.
+   - Optional, for security emails to admins who sign in with an email address: `GMAIL_USER`, `GMAIL_APP_PASSWORD`.
+4. Deploy, open the new site, tap **Admin › First time? Set up the admin** and use the user ID from `OWNER_EMAILS`.
 5. Office › Settings › Link to Fleet Operations: check it says Connected, then **Move ticket data from Fleet Operations**.
    Check routes, fares and buses, then **Remove ticket data from Fleet Operations**.
-6. Office › Settings › Users: add each conductor's login (mobile number or user ID, starting password).
+6. Office › Settings › Conductor PIN: set the 4-digit PIN all conductors use, and give it to them. Office › Settings ›
+   Admins: add other admins (user ID and starting password).
 
-## Roles
+## Two ways in
 
-Admin (everything, users too) · Office (buses, conductors, routes and fares, settings, all trips) · Conductor (issues
-tickets, his own trips). The server enforces these in `lib/access.js`.
+- **Conductor** — taps Conductor and enters the one PIN the admin set. He picks the bus, route and his name when he starts
+  duty. At End duty the phone goes back to the start screen for the next conductor. Changing the PIN signs every
+  conductor phone out.
+- **Admin** — user ID and password; can do everything: buses, conductors, routes and fares, settings, all trips, the
+  conductor PIN, the Fleet Operations link and other admins. The server enforces this in `lib/access.js`.
