@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20a">
+<meta name="app-ver" content="2026-12-20b">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -506,14 +506,12 @@ function draw(lines) {
   return cv;
 }
 // The ticket is laid out like the bus tickets in use, as short as it can be to save paper, and without the time:
-// company, route; date, bus, trip; ticket no and how paid; from "to" to (Tamil above English); fares; total; footer.
+// company; date, ticket no (the running number, without zeros) and how paid; from "to" to (Tamil above English); fares; total; footer.
 function ticketLines(t, dup) {
   const set = S.M.settings, L = [], fromTa = t.fromPrTa || t.fromTa, toTa = t.toPrTa || t.toTa, W3 = [0.44, 0.12, 0.44];
   L.push([set.company || "VBS", { size: 26, bold: true, align: "center" }]);
-  L.push([t.routeName, { size: 17, bold: true, align: "center" }]);
   if (dup) L.push(["DUPLICATE · நகல்", { size: 20, bold: true, align: "center" }]);
-  L.push(["", { cols: [[dmy(t.date)], [t.busPlate, { align: "center" }], ["Trip " + t.trip, { align: "right" }]], size: 18, w: [0.34, 0.38, 0.28] }]);
-  L.push(["", { cols: [["T No: " + t.no, { bold: true }], [t.pay === "UPI" ? "UPI" : "CASH", { align: "right", bold: true }]], size: 20, w: [0.72, 0.28] }]);
+  L.push(["", { cols: [[dmy(t.date)], ["T No: " + (t.seq || Number(String(t.no).split("-").pop())), { align: "center", bold: true, size: 21 }], [t.pay === "UPI" ? "UPI" : "CASH", { align: "right", bold: true }]], size: 18, w: [0.34, 0.38, 0.28] }]);
   if (fromTa || toTa) L.push(["", { cols: [[fromTa || ""], [""], [toTa || "", { align: "right" }]], size: 19, ta: true, w: W3 }]);
   L.push(["", { cols: [[t.fromPr || t.fromName, { bold: true }], ["to", { align: "center", size: 14, bold: false }], [t.toPr || t.toName, { bold: true, align: "right" }]], size: 20, w: W3 }]);
   [["full", "FULL", t.fare], ["half", "HALF", t.half], ["stu", "STUDENT", t.stuFare], ["lug", "LUGGAGE", t.lugRate]].forEach(([k, l, r]) => { if (t.cnt[k]) L.push([`${l} ${t.cnt[k]} × ${r} = ${rs(t.cnt[k] * r)}`, { size: 18, align: "center" }]); });
@@ -1562,7 +1560,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20a (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20b (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
