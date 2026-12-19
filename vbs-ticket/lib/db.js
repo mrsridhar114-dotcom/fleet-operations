@@ -18,10 +18,10 @@ export function ensureSchema() {
       `create index if not exists tk_docs_ver_idx on tk_docs (ver)`,
       `create table if not exists tk_users (id text primary key, email text not null unique, name text not null, pass text not null, created_at timestamptz not null default now())`,
       `alter table tk_users add column if not exists must_change boolean not null default false`,
-      `create table if not exists tk_pw_codes (email text primary key, code_hash text not null, expires_at timestamptz not null, tries integer not null default 0, sent_at timestamptz not null default now())`,
+      `drop table if exists tk_pw_codes`,
       `create table if not exists tk_login_fails (email text primary key, fails integer not null default 0, locked_until timestamptz, last_at timestamptz not null default now())`,
-      `create table if not exists tk_pins (id text primary key, user_id text not null, secret_hash text not null, pin_hash text not null, fails integer not null default 0, created_at timestamptz not null default now(), used_at timestamptz)`,
-      `create index if not exists tk_pins_user_idx on tk_pins (user_id)`,
+      `create table if not exists tk_settings (key text primary key, value text not null, at timestamptz not null default now())`,
+      `drop table if exists tk_pins`,
       `create table if not exists tk_trash (tid bigserial primary key, coll text not null, id text not null, data jsonb not null, deleted_by text, deleted_by_name text, deleted_at timestamptz not null default now())`,
       `create index if not exists tk_trash_at_idx on tk_trash (deleted_at)`
     ];

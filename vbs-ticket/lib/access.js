@@ -1,27 +1,21 @@
 // Who may read and change which records in VBS Ticket. The app hides screens and buttons by role; these checks make the
 // server enforce the same rules, so a signed-in user can't get round them by sending requests directly.
-//   Admin     — everything, including users. Owners (OWNER_EMAILS) are always Admin.
-//   Office    — buses, conductors, routes and fares, ticket settings, and every trip; not users.
-//   Conductor — issues tickets: adds and closes his own trips; reads the masters he needs.
+//   Admin     — everything: buses, conductors, routes and fares, settings, every trip, the conductor PIN and other admins.
+//               Owners (OWNER_EMAILS) are always Admin.
+//   Conductor — the one login all conductors share (opened with the PIN): issues tickets, adds and closes trips, and
+//               reads the lists he needs.
 
-export const ROLES = ["Admin", "Office", "Conductor"];
+export const ROLES = ["Admin", "Conductor"];
 
 export function accessOf(owner, rec) {
   const role = owner ? "Admin" : ROLES.includes(rec?.role) ? rec.role : "";
-  return { role, admin: role === "Admin", office: role === "Admin" || role === "Office", conductor: role === "Conductor" };
+  return { role, admin: role === "Admin", office: role === "Admin", conductor: role === "Conductor" }; // "office": the office screens, admins only
 }
 
 const MASTERS = ["buses", "conductors", "ticketRoutes"]; // the office's lists
-const OPEN = ["appUsers", "accessRequests"];             // readable before approval (to show "waiting for access")
 
-// Collections a person may download.
-export function canRead(a, coll) {
-  if (a.admin) return true;
-  if (coll === "accessRequests") return false; // only admins approve
-  return true;
-}
-// Conductors download only their own trips.
-export const ownOnly = (a, coll, data, me) => coll !== "ticketTrips" || a.office || data?.byAcct === me.id;
+// What a conductor downloads: the lists he needs, the conductors' own trips, and his own user record (not the admins').
+export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips" ? data?.byAcct === me.id : coll === "appUsers" ? data?.accountId === me.id : true);
 export const readScope = a => a.office ? "all" : "own";
 
 // Each ticket is [no, time, from, to, full, half, student, luggage, amount, UPI, void reason, void time].
@@ -41,7 +35,6 @@ const sameServerFields = (p, n) => SERVER_FIELDS.every(k => same(p?.[k] ?? null,
 // Returns "" when allowed, or the reason it is not.
 export function canWrite(a, me, op, coll, id, prev, next) {
   const no = "You don't have permission to change this.";
-  if (coll === "accessRequests") return id === me.id && op !== "delete" ? "" : a.admin ? "" : no;
   if (coll === "appUsers") return a.admin ? "" : "Only an admin can change users.";
   if (MASTERS.includes(coll)) return a.office ? "" : no;
   if (coll === "appMeta") return id === "ticketing" && a.office && op !== "delete" ? "" : no;
