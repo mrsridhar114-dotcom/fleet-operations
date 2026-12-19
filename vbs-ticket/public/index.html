@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19y">
+<meta name="app-ver" content="2026-12-19z">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -88,6 +88,8 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .paybar .pay[aria-pressed=true]{background:var(--dark);color:#fff;border-color:var(--dark)}
 .paybar .tot{flex:none;min-width:64px;display:flex;flex-direction:column;justify-content:center;text-align:right}.paybar .tot b{font-size:22px;line-height:1}.paybar .tot span{font-size:11.5px;color:var(--mut)}
 .paybar .big{height:54px;font-size:17px;min-width:0}
+.paybar .pvb{flex:none;width:50px;height:54px;border-radius:10px;border:1px solid var(--line);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;color:var(--ink)}.paybar .pvb span{font-size:10.5px;font-weight:700;line-height:1}
+.pv{background:#eef0f2;border-radius:10px;padding:10px;max-height:62vh;overflow:auto;text-align:center}.pv img{width:100%;max-width:300px;background:#fff;box-shadow:0 1px 4px #0002}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tile{min-height:116px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 8px;text-align:center}
 .tile svg{width:34px;height:34px}.tile b{font-size:17px;line-height:1.2}.tile small{font-size:13px;color:var(--mut)}
@@ -379,17 +381,29 @@ async function nextNo() { const m = S.machine; m.seq = (m.seq || 0) + 1; await k
 async function issue() {
   const d = S.duty, r = routeOf(d.routeId); if (!r || S.to == null) return;
   if (fareOf(r, d.at, S.to) == null) { toast("Fare not entered for this stop. Ask the office."); S.to = null; paint(); return; }
-  const seq = await nextNo(), at = new Date(), f = fareOf(r, d.at, S.to);
-  const t = { id: `${S.machine.id}-${seq}`, seq, no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id,
+  const t = draftTicket(await nextNo());
+  await IDB.put("tickets", t);
+  S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash";
+  await loadDay(); await sendTrip("open"); paint();
+  printTicket(t);
+}
+// The ticket for the stop and passengers chosen now. The preview draws it with the next number without using it up.
+function draftTicket(seq) {
+  const d = S.duty, r = routeOf(d.routeId), at = new Date(), f = fareOf(r, d.at, S.to);
+  return { id: `${S.machine.id}-${seq}`, seq, no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id,
     date: todayISO(), time: hm(at), at: at.toISOString(), busId: d.busId, busPlate: busOf(d.busId)?.plate || "", routeId: r.id, routeName: r.name, trip: d.trip, dn: d.dn || 1, dir: d.dir,
     from: d.at, to: S.to, fromName: r.stops[d.at].n, toName: r.stops[S.to].n, fromTa: r.stops[d.at].ta || "", toTa: r.stops[S.to].ta || "",
     fromPr: r.stops[d.at].pn || "", toPr: r.stops[S.to].pn || "", fromPrTa: r.stops[d.at].pt || "", toPrTa: r.stops[S.to].pt || "", km: kmOf(r, d.at, S.to),
     cnt: { ...S.cnt }, fare: f, half: halfOf(r, f), stuFare: stuOf(r), lugRate: lugOf(r), amt: amountOf(r, d.at, S.to, S.cnt), pay: S.pay,
     conductorId: d.conductorId, conductorName: d.conductorName, byAcct: tripAcct(), byName: who(), void: null };
-  await IDB.put("tickets", t);
-  S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash";
-  await loadDay(); await sendTrip("open"); paint();
-  printTicket(t);
+}
+function previewTicket() {
+  const d = S.duty, r = d && routeOf(d.routeId);
+  if (!r || S.to == null) { toast(S.ta ? "இறங்கும் இடத்தைத் தேர்ந்தெடுக்கவும்." : "Choose where the passenger is going first."); return; }
+  if (fareOf(r, d.at, S.to) == null) { toast("Fare not entered for this stop. Ask the office."); return; }
+  const src = draw(ticketLines(draftTicket((S.machine.seq || 0) + 1))).toDataURL();
+  dialog(`<h2>${S.ta ? "டிக்கெட் முன்னோட்டம்" : "Ticket preview"}</h2><div class="pv"><img src="${src}" alt="${S.ta ? "அச்சிடப்படும் டிக்கெட்" : "The ticket as it will print"}"></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn dark" data-x>${S.ta ? "மூடு" : "Close"}</button></div>`, (dl, close) => { dl.querySelector("[data-x]").onclick = close; });
 }
 async function voidTicket(t, why) {
   const v = { reason: why, at: nowISO(), by: who() }; t.void = v; await IDB.put("tickets", t);
@@ -553,6 +567,7 @@ function qrCanvas(text) {
 /* ================= screens ================= */
 const ICON = {
   menu: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   out: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11"/></svg>',
   home: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"/></svg>'
 };
@@ -741,7 +756,7 @@ function issueHtml(r) {
     <div class="dest" style="--cols:${cols}">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "No fare"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"${r.stops[i].m ? ` class="main" aria-description="Main stop"` : ""}>${kmTag(i)}<b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><strong class="fare">${rs(fi)}</strong></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div></section>
   <section class="psec"><div class="lbl"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பயணிகள் விவரம்" : "Passengers"}</span><button type="button" data-a="clr"${S.ta ? ' class="ta"' : ""}>${S.ta ? "அழி" : "Clear"}</button></div>
     <div class="pax">${PAX.map(([k, l, ta]) => `<div class="pc"><div class="n"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : l}</b><small>${price(k)}</small></div><button type="button" data-m="${k}" aria-label="One less ${l}">−</button><output aria-live="polite">${S.cnt[k]}</output><button type="button" data-p="${k}" aria-label="One more ${l}">+</button></div>`).join("")}</div></section>
-  <div class="paybar" role="group" aria-label="Paid by and print">${["Cash", "UPI"].map(m => `<button type="button" class="pay${S.ta ? " ta" : ""}" data-pay="${m}" aria-pressed="${S.pay === m}">${m === "UPI" ? (S.ta ? "QR<br>குறியீடு" : "UPI<br>QR") : (S.ta ? "பணம்" : m)}</button>`).join("")}<div class="tot"><b>${rs(amt)}</b><span>${h} pax${S.cnt.lug ? ` · ${S.cnt.lug} lug` : ""}</span></div><button type="button" class="big" data-a="issue"${S.to == null || (!h && !S.cnt.lug) ? " disabled" : ""}>${S.pay === "UPI" ? (S.ta ? "QR · அச்சிடு" : "QR & print") : (S.ta ? "டிக்கெட் அச்சிடு" : "Print ticket")}</button></div>`;
+  <div class="paybar" role="group" aria-label="Paid by and print">${["Cash", "UPI"].map(m => `<button type="button" class="pay${S.ta ? " ta" : ""}" data-pay="${m}" aria-pressed="${S.pay === m}">${m === "UPI" ? (S.ta ? "QR<br>குறியீடு" : "UPI<br>QR") : (S.ta ? "பணம்" : m)}</button>`).join("")}<div class="tot"><b>${rs(amt)}</b><span>${h} pax${S.cnt.lug ? ` · ${S.cnt.lug} lug` : ""}</span></div><button type="button" class="pvb${S.ta ? " ta" : ""}" data-a="preview" aria-label="${S.ta ? "டிக்கெட் முன்னோட்டம்" : "Preview the ticket"}">${ICON.eye}<span>${S.ta ? "பார்" : "Preview"}</span></button><button type="button" class="big" data-a="issue"${S.to == null || (!h && !S.cnt.lug) ? " disabled" : ""}>${S.pay === "UPI" ? (S.ta ? "QR · அச்சிடு" : "QR & print") : (S.ta ? "டிக்கெட் அச்சிடு" : "Print ticket")}</button></div>`;
 }
 function listHtml() {
   const L = [...S.trip].reverse();
@@ -1328,6 +1343,7 @@ document.addEventListener("click", async e => {
     else if (a === "printcur") { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
     else if (a === "repprint") { const note = await printCanvas(draw(repLines()), true); if (note) toast(note, 4000); }
     else if (a === "repcsv") { const R = repState(), D = repData(); saveFile(`${R.kind}_report_${dmy(R.date).replace(/\//g, "-")}.csv`, csv([[REPORTS.find(r => r[0] === R.kind)[1], repHead()], ...D.flatMap(t => [[], ...(t.title ? [[t.title]] : []), ...(t.note ? [[t.note]] : [t.cols, ...t.rows, ...(t.foot.length ? [t.foot] : [])])])])); }
+    else if (a === "preview") previewTicket();
     else if (a === "inspoff") toast("The inspection report is open during a trip.");
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
@@ -1548,7 +1564,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19y (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-19z (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
