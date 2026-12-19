@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20f">
+<meta name="app-ver" content="2026-12-20g">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -434,7 +434,7 @@ async function closeTrip() {
   // Between trips: the next one starts only when the conductor chooses its starting place (home screen › Start a trip).
   d.lastClosed = { ...doc, tk: undefined, endAt: d.at, endName: r.stops[d.at]?.n || "" }; d.trip++; d.idle = true; d.insp = []; await kvSet("duty", d);
   S.view = "home"; S.to = null; await loadDay(); paint();
-  toast(S.acc?.conductor ? `Trip ${doc.trip} closed · ${rs(doc.amt)}` : !fleetOn() ? `Trip ${doc.trip} closed · ${rs(doc.amt)} kept in VBS Ticket` : doc.sheetTrip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`, 4000);
+  toast(S.acc?.conductor ? (S.ta ? `டிரிப் ${doc.trip} முடிந்தது · ${rs(doc.amt)}` : `Trip ${doc.trip} closed · ${rs(doc.amt)}`) : !fleetOn() ? `Trip ${doc.trip} closed · ${rs(doc.amt)} kept in VBS Ticket` : doc.sheetTrip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`, 4000);
 }
 async function endDuty() {
   S.duty = null; await kvSet("duty", null); S.view = "home";
@@ -630,9 +630,10 @@ function drawScreen() {
     app.classList.add("fit"); requestAnimationFrame(fitNames);
     return app.innerHTML = topBar(`${S.ta ? "டிரிப்" : "Trip"} ${d.trip} · ${ends}`, sub, S.acc?.conductor ? `<div class="amt"><b>${rs(x.cash + x.upi)}</b></div>` : amt, true) + `<main>${err}${issueHtml(r)}</main>`;
   }
-  const title = { list: `Trip ${d.trip} tickets`, close: `Close trip ${d.trip}`, insp: "Inspection report", checker: `Trip ${d.trip} · for the checker`, report: "Print report", start: `Start trip ${d.trip}`, day: "Close the day" }[v];
+  const title = { list: `Trip ${d.trip} tickets`, close: S.ta ? `டிரிப் ${d.trip} முடி` : `Close trip ${d.trip}`, insp: "Inspection report", checker: `Trip ${d.trip} · for the checker`, report: "Print report", start: `Start trip ${d.trip}`, day: "Close the day" }[v];
   const body = v === "list" ? listHtml(r) : v === "close" ? closeHtml(r, x) : v === "insp" ? inspHtml() : v === "checker" ? checkerHtml(r, x) : v === "report" ? reportHtml() : v === "start" ? startTripHtml(r) : dayHtml(dayX);
-  const back = v === "checker" ? `<button type="button" class="btn" data-v="insp">‹ Back to the inspection report</button>` : toHome;
+  const back = v === "checker" ? `<button type="button" class="btn" data-v="insp">‹ Back to the inspection report</button>`
+    : v === "close" ? (S.closeFrom === "issue" ? `<button type="button" class="btn${S.ta ? " ta" : ""}" data-v="issue">‹ ${S.ta ? "பின்செல்" : "Back"}</button>` : `<button type="button" class="btn${S.ta ? " ta" : ""}" data-v="home">‹ ${S.ta ? "முகப்பு" : "Home"}</button>`) : toHome;
   app.innerHTML = topBar(title, sub, amt) + `<main>${err}${back}${body}</main>`;
 }
 const SIGNOUT = () => `<button type="button" class="so ic" data-a="signout" aria-label="Sign out" title="Sign out">${ICON.out}</button>`;
@@ -773,11 +774,13 @@ function startTripHtml(r) {
     <label class="fr" for="tsDir"><span>Going towards</span><select id="tsDir"${from === 0 || from === n - 1 ? " disabled" : ""}><option value="1"${dir === 1 ? " selected" : ""}>${esc(Z)}</option><option value="-1"${dir === -1 ? " selected" : ""}>${esc(A)}</option></select></label>
     <button class="big" type="submit">Start trip ${d.trip}</button></form>`;
 }
+// The close screen, in Tamil when the ticket screen is in Tamil.
 function closeHtml(r, x) {
-  return `<div class="card"><h2>Close Trip ${S.duty.trip}</h2><div class="kv" style="margin-top:8px"><div><span>Tickets</span><b>${x.n}</b></div><div><span>Passengers</span><b>${x.pax}</b></div><div><span>Cash</span><b>${rs(x.cash)}</b></div><div><span>UPI</span><b>${rs(x.upi)}</b></div></div>
-    ${x.voids ? `<p class="sub" style="margin-top:8px">${x.voids} voided ticket${x.voids === 1 ? " is" : "s are"} kept on record and not counted.</p>` : ""}
+  const T = (en, ta) => S.ta ? ta : en, c = S.ta ? ' class="ta"' : "";
+  return `<div class="card"><h2${c}>${T(`Close Trip ${S.duty.trip}`, `டிரிப் ${S.duty.trip} முடி`)}</h2><div class="kv" style="margin-top:8px"><div><span${c}>${T("Tickets", "டிக்கெட்டுகள்")}</span><b>${x.n}</b></div><div><span${c}>${T("Passengers", "பயணிகள்")}</span><b>${x.pax}</b></div><div><span${c}>${T("Cash", "பணம்")}</span><b>${rs(x.cash)}</b></div><div><span${c}>${T("UPI", "QR குறியீடு")}</span><b>${rs(x.upi)}</b></div></div>
+    ${x.voids ? `<p class="sub${S.ta ? " ta" : ""}" style="margin-top:8px">${T(`${x.voids} voided ticket${x.voids === 1 ? " is" : "s are"} kept on record and not counted.`, `ரத்து செய்த ${x.voids} டிக்கெட் பதிவில் உள்ளது, கணக்கில் சேர்க்கப்படவில்லை.`)}</p>` : ""}
     ${S.acc?.conductor ? "" : !fleetOn() ? `<p class="sub" style="margin-top:8px">Kept in VBS Ticket. Sending to Fleet Operations is switched off for now.</p>` : sheetNo() > 5 ? `<div class="msg" style="margin-top:10px">The Fleet Operations trip sheet has Trip 1 to Trip 5. Trip ${S.duty.trip} is kept in Tickets for the office.</div>` : `<p class="sub" style="margin-top:8px">${rs(x.cash + x.upi)} goes into Trip ${S.duty.trip} of today's Fleet Operations trip sheet for ${esc(busOf(S.duty.busId)?.plate || "")}, if that sheet hasn't been sent to the office yet. The Day tab shows how it went.</p>`}
-    <button type="button" class="big" style="width:100%;margin-top:12px" data-a="closetrip">Close trip · ${rs(x.cash + x.upi)}</button></div>`;
+    <button type="button" class="big${S.ta ? " ta" : ""}" style="width:100%;margin-top:12px" data-a="closetrip">${T("Close trip", "டிரிப் முடி")} · ${rs(x.cash + x.upi)}</button></div>`;
 }
 // What happened to a closed trip's amount, in words: the server sets trip.sheet after sending it to Fleet Operations
 function sheetSay(st, onServer = true) {
@@ -1302,7 +1305,7 @@ document.addEventListener("click", async e => {
   const b = e.target.closest("button,[data-open]"); if (!b) return;
   const D = b.dataset;
   try {
-    if (D.v) { S.view = D.v; paint(); return; }
+    if (D.v) { if (D.v === "close") S.closeFrom = S.view; S.view = D.v; paint(); return; }
     if (D.inspprint) { const i = todayInsp().find(x => x.at === D.inspprint); if (i) { const note = await printCanvas(draw(inspLines(i)), true); if (note) toast(note, 4000); } return; }
     if (D.to != null) { const r = routeOf(S.duty.routeId); if (!r || fareOf(r, S.duty.at, +D.to) == null) { toast("Fare not entered for this stop. Ask the office."); return; } S.to = +D.to; if (!heads(S.cnt) && !S.cnt.lug) S.cnt.full = 1; paint(); return; }
     if (D.p) { S.cnt[D.p]++; paint(); return; }
@@ -1560,7 +1563,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20f (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20g (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
