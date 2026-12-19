@@ -28,12 +28,25 @@ export const needsPush = (prev, next) => next?.status === "closed" && (prev?.sta
 
 const SAY = { filled: "filled", "sheet already sent": "sheet already sent", "trip after 5": "trip after 5", "bus not found": "not sent: bus not in Fleet Operations", "no plate": "not sent: no bus number", "bad trip": "not sent: bad trip" };
 
+// The admin's switch (Office › Settings › Link to Fleet Operations): closed trips go to Fleet Operations only while it
+// is on. Off (and before it was ever switched on), they stay in VBS Ticket as "not sent", and Send again sends them later.
+export const OFF = "not sent: sending to Fleet Operations is switched off";
+export async function pushOn() {
+  const r = (await q(`select data->>'fleetPush' as on from tk_docs where coll = 'appMeta' and id = 'ticketing' and not deleted`))[0];
+  return r?.on === "true";
+}
+
 // Sends one closed trip and records the outcome on the trip (sheet, sheetAt, sheetTries), as a new version so every
 // phone sees it. Returns the outcome.
 export async function pushTrip(id) {
   const row = (await q(`select data from tk_docs where coll = 'ticketTrips' and id = $1 and not deleted`, [id]))[0];
   const t = row?.data;
   if (!t || t.status !== "closed") return "";
+  if (!(await pushOn())) {
+    if (t.sheet !== OFF) await q(`update tk_docs set data = data || $3::jsonb, ver = nextval('tk_ver'), updated_at = now() where coll = $1 and id = $2 and not deleted`,
+      ["ticketTrips", id, JSON.stringify({ sheet: OFF, sheetAt: new Date().toISOString() })]);
+    return OFF;
+  }
   let plate = t.busPlate;
   if (!plate && t.busId) plate = (await q(`select data->>'plate' as p from tk_docs where coll = 'buses' and id = $1 and not deleted`, [t.busId]))[0]?.p || "";
   let sheet;
