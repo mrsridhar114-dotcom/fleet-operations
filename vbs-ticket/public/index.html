@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20g">
+<meta name="app-ver" content="2026-12-20h">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -367,6 +367,9 @@ async function startDuty(f) {
   S.duty = { byAcct: S.me?.id || "", date, busId: f.busId, routeId: f.routeId, conductorId: f.conductorId || "", conductorName: f.conductorName || "", trip: 1, dn, base, dir, at: dir === 1 ? 0 : r.stops.length - 1, startedAt: nowISO() };
   await kvSet("duty", S.duty); S.to = null; S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.view = "issue"; await loadDay(); paint();
 }
+// Passengers on the bus now: tickets of this trip (not voided) boarded at or before the current stage and getting
+// off after it. The conductor tallies this against the people he can see.
+const onBoard = () => { const o = order(), P = o.indexOf(S.duty.at); return S.trip.filter(t => !t.void && o.indexOf(t.from) <= P && o.indexOf(t.to) > P).reduce((a, t) => a + heads(t.cnt), 0); };
 const order = () => { const r = routeOf(S.duty.routeId), idx = r.stops.map((_, i) => i); return S.duty.dir === 1 ? idx : idx.reverse(); };
 // A trip is closed only from the second-to-last stop on, so it can't be closed and opened again midway.
 const canClose = () => { const o = order(); return o.indexOf(S.duty.at) >= o.length - 2; };
@@ -628,7 +631,7 @@ function drawScreen() {
     // In Tamil the heading reads in Tamil too: டிரிப் 1 · வேலூர் → அரக்கோணம்.
     const ends = `${stopName(r, d.dir === 1 ? 0 : r.stops.length - 1).split(" ")[0]} → ${stopName(r, d.dir === 1 ? r.stops.length - 1 : 0).split(" ")[0]}`;
     app.classList.add("fit"); requestAnimationFrame(fitNames);
-    return app.innerHTML = topBar(`${S.ta ? "டிரிப்" : "Trip"} ${d.trip} · ${ends}`, sub, S.acc?.conductor ? `<div class="amt"><b>${rs(x.cash + x.upi)}</b></div>` : amt, true) + `<main>${err}${issueHtml(r)}</main>`;
+    return app.innerHTML = topBar(`${S.ta ? "டிரிப்" : "Trip"} ${d.trip} · ${ends}`, sub, S.acc?.conductor ? `<div class="amt"><b>${onBoard()}</b><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பேருந்தில்" : "in the bus"}</span></div>` : amt, true) + `<main>${err}${issueHtml(r)}</main>`;
   }
   const title = { list: `Trip ${d.trip} tickets`, close: S.ta ? `டிரிப் ${d.trip} முடி` : `Close trip ${d.trip}`, insp: "Inspection report", checker: `Trip ${d.trip} · for the checker`, report: "Print report", start: `Start trip ${d.trip}`, day: "Close the day" }[v];
   const body = v === "list" ? listHtml(r) : v === "close" ? closeHtml(r, x) : v === "insp" ? inspHtml() : v === "checker" ? checkerHtml(r, x) : v === "report" ? reportHtml() : v === "start" ? startTripHtml(r) : dayHtml(dayX);
@@ -1563,7 +1566,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20g (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20h (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
