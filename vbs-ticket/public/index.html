@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19o">
+<meta name="app-ver" content="2026-12-19p">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -596,6 +596,8 @@ function drawScreen() {
   if (S.view === "menu") return app.innerHTML = topBar("Menu", roleName(), SIGNOUT()) + `<main>${menuHtml()}</main>`;
   if (S.view === "printer") return app.innerHTML = topBar("Printer", PR.ch ? "Connected: " + PR.name : "Not connected") + `<main>${printerHtml()}</main>`;
   const err = S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : "", toHome = `<button type="button" class="btn" data-v="home">‹ Home</button>`;
+  // For now the conductor also sees all the office reports (Print report › All reports), until we decide which stay.
+  if (S.view === "reports") return app.innerHTML = topBar("Reports", roleName()) + `<main>${toHome}${reportsHtml()}</main>`;
   if (!onDuty()) {
     if (S.view === "duty") return app.innerHTML = dutyHtml();
     if (S.view === "report") return app.innerHTML = topBar("Print report", roleName()) + `<main>${toHome}${reportHtml()}</main>`;
@@ -669,13 +671,15 @@ function inspLines(i) {
 }
 // Print report: the day so far (closed trips and the one running), or the running trip so far.
 function reportHtml() {
-  const d = onDuty() ? S.duty : null; if (!d) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>`;
+  const more = `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
+      <button type="button" class="btn dark" style="width:100%;margin-top:10px" data-v="reports">Open all reports</button></div>`;
+  const d = onDuty() ? S.duty : null; if (!d) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>` + more;
   const run = !d.idle, x = tripTot(S.trip), all = tripTot(S.day);
   return `${run ? `<div class="card"><h2>Trip ${d.trip} so far</h2><div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(x.cash + x.upi)}</b></div><div><span>Tickets · passengers</span><b>${x.n} · ${x.pax}</b></div></div>
       <button type="button" class="big" style="width:100%;flex:none;margin-top:10px" data-a="printcur">Print trip ${d.trip} summary</button></div>` : ""}
     <div class="card"><h2>Today so far</h2><p class="sub">${esc(busOf(d.busId)?.plate || "")} · ${dmy(todayISO())} · ${(S._closed || []).length ? `${(S._closed || []).length} closed trip${(S._closed || []).length === 1 ? "" : "s"}` : "No closed trips yet"}${run ? ` · trip ${d.trip} running` : ""}</p>
       <div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(all.cash + all.upi)}</b></div><div><span>Tickets · passengers</span><b>${all.n} · ${all.pax}</b></div></div>
-      <button type="button" class="${run ? "btn dark" : "big"}" style="width:100%;flex:none;margin-top:10px" data-a="printday">Print day summary</button></div>`;
+      <button type="button" class="${run ? "btn dark" : "big"}" style="width:100%;flex:none;margin-top:10px" data-a="printday">Print day summary</button></div>` + more;
 }
 const roleName = () => S.acc?.admin ? "Admin" : S.acc?.viewer ? "Viewer · read only" : "Conductor";
 // During a trip the conductor can hand the machine to an admin, who signs in, makes changes and gives it back. The
@@ -1505,7 +1509,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19o (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-19p (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
