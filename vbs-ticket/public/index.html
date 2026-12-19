@@ -667,6 +667,7 @@ function menuHtml() {
     <button type="button" data-a="install">Add VBS Ticket to the home screen</button>
     ${S.acc?.conductor && S.duty ? `<button type="button" data-a="handover">Hand the machine to the admin</button>` : ""}
     ${S.acc?.admin && handedOver() ? `<button type="button" class="pri" data-a="handback">Give the machine back to the conductor</button>` : ""}
+    <button type="button" data-a="signout">Sign out · back to the start screen</button>
   </div><aside id="side"><div id="who">${esc(S.acc?.conductor ? "Conductor" : S.me?.name || "")}${S.acc?.admin ? " · Admin" : ""}</div></aside>
   <p class="sub">VBS Ticket ${document.querySelector('meta[name="app-ver"]').content} · machine ${esc(S.machine?.id || "")}</p>`;
 }
@@ -1063,6 +1064,9 @@ document.addEventListener("click", async e => {
           try { await api("auth", { action: "adminlogin", login: d.querySelector("#hoId").value.trim(), password: d.querySelector("#hoPw").value, remember: true });
             try { localStorage.setItem("vt-handover", "1"); } catch {} location.reload(); }
           catch (er) { e.target.disabled = false; d.querySelector("#hoMsg").innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }; });
+    else if (a === "signout") dialog(`<h2>Sign out?</h2><p class="sub">The app goes back to the start screen (Conductor or Admin).${S.duty ? ` Trip ${S.duty.trip} and its tickets stay on this phone; the next conductor carries on with it after the PIN.` : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Sign out</button></div>`,
+      (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; await flush();
+        try { await api("auth", { action: "logout" }); } catch {} try { localStorage.removeItem("vt-last"); localStorage.removeItem("vt-handover"); } catch {} location.reload(); }; });
     else if (a === "handback") { b.disabled = true; await flush(); await api("auth", { action: "handback" }); try { localStorage.removeItem("vt-handover"); } catch {} location.reload(); }
     else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
     else if (a === "rnew") newRouteDialog();

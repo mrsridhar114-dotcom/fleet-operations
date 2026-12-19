@@ -260,7 +260,7 @@ html.fo-boot.fo-login body::before{content:none}`;
     document.body.appendChild(d);
     d.onclick = e => { if (e.target === d) d.remove(); };
     d.querySelector("[data-x]").onclick = () => d.remove();
-    d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; try { await api("auth", { action: "logout" }); } catch {} await snapClear(); location.reload(); };
+    d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; try { await api("auth", { action: "logout" }); } catch {} try { localStorage.removeItem(LAST_KEY); localStorage.removeItem("vt-handover"); } catch {} await snapClear(); location.reload(); };
     setTimeout(() => d.querySelector("[data-x]").focus(), 30);
   }
   function powerButtons() {
