@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19r">
+<meta name="app-ver" content="2026-12-19s">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -630,7 +630,7 @@ function homeHtml() {
   // With the language set to Tamil, the tiles read in the words the crews use.
   const L = (en, ta) => S.ta ? ta : en, tr = L("Trip", "டிரிப்");
   const tiles = !d ? [T("duty", "duty", L("Start a duty", "டியூட்டி தொடங்கு"), dmy(todayISO()), true)]
-    : run ? [T("issue", "ticket", L("Ticket", "டிக்கெட்"), `${tr} ${d.trip} · ${esc(stopName(routeOf(d.routeId), d.at))}`, true), T("close", "close", L("Close the trip", "டிரிப் முடி"), canClose() ? "" : L("From the last but one stage", "கடைசிக்கு முந்தைய ஸ்டேஜில்"), false, !canClose())]
+    : run ? [T("issue", "ticket", L("Ticket", "டிக்கெட்"), `${tr} ${d.trip} · ${esc(stopName(routeOf(d.routeId), d.at))}`, true), T("close", "close", L("Close the trip", "டிரிப் முடி"), "", false, !canClose())]
     : [T("start", "start", L("Start a trip", "டிரிப் தொடங்கு"), `${tr} ${d.trip}`, true), T("day", "day", L("Close the day", "டியூட்டி முடி"), `${rs(dayX.cash + dayX.upi)} ${L("today", "இன்று")}`)];
   const n = d ? (d.insp || []).length + (S._closed || []).reduce((a, t) => a + (t.insp || []).length, 0) : 0;
   tiles.push(T("insp", "insp", L("Inspection report", "பரிசோதனை அறிக்கை"), run ? (n ? `${n} ${L("today", "இன்று")}` : "") : L("During a trip", "டிரிப் நடக்கும்போது"), false, !run),
@@ -1543,7 +1543,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19r (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-19s (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
