@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19e">
+<meta name="app-ver" content="2026-12-19f">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
 <link rel="icon" href="/ticket-icon-192.png">
 <link rel="apple-touch-icon" href="/ticket-icon-192.png">
 <style>
-/* VBS Ticket: the conductor's ticket machine and its office. Runs on its own on one phone (standalone), or shared with the
-   office through VBS Ticket's own server and database (its own logins; buses, conductors, routes and fares are kept there).
+/* VBS Ticket: the conductor's ticket machine and its office, on VBS Ticket's own server and database. Two ways in:
+   Conductor (the one PIN the admin sets) and Admin (user ID and password). Buses, conductors, routes and fares are kept there.
    The only link to Fleet Operations is on the server: each closed trip's amount goes into that bus's route trip sheet. */
 :root{--bg:#d5dbe0;--panel:#fff;--ink:#0b0d0f;--mut:#4a535c;--line:#c6ced5;--soft:#eef1f3;--red:#e8251a;--redd:#b8160d;--ok:#1f6b3a;--warn:#8a4b00;--dark:#0b0d0f;
   --ta:"Noto Sans Tamil","Latha","Vijaya",system-ui,sans-serif;color-scheme:light}
@@ -166,10 +166,6 @@ table.t tr[data-open]{cursor:pointer}
 #side{background:var(--dark);color:#dbe4ec;border-radius:12px;padding:12px 14px;position:relative;min-height:56px}
 #side #who{font-size:14px;padding-right:44px}
 .boot{flex:1;display:grid;place-items:center;padding:24px;text-align:center}
-.choose{display:flex;flex-direction:column;gap:12px}
-.choose button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:4px}
-.choose button b{font-size:18px}.choose button span{font-size:14px;color:var(--mut)}
-.choose button.pri{border:2px solid var(--red)}
 .hero{background:var(--dark);color:#fff;padding:calc(28px + env(safe-area-inset-top,0px)) 18px 22px}
 .hero h1{margin:0;font-size:30px;line-height:1.05}.hero p{margin:8px 0 0;color:#c9d0d6;font-size:15px}
 .pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--soft);color:var(--mut)}
@@ -201,7 +197,6 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : M
 const clone = v => JSON.parse(JSON.stringify(v));
 let toastT = null;
 function toast(t, ms = 2600) { let n = $("toast"); if (!n) { n = document.createElement("div"); n.id = "toast"; n.className = "toast"; n.setAttribute("role", "status"); document.body.appendChild(n); } n.textContent = t; n.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => n.hidden = true, ms); }
-async function sha(s) { try { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); } catch { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return "x" + h; } }
 
 /* ================= storage on this phone =================
    IndexedDB keeps the tickets (every ticket is saved here before it prints), the outbox of records still to send to
@@ -233,7 +228,6 @@ const kvSet = (k, v) => IDB.put("kv", v, k).catch(() => {});
 
 /* ================= state ================= */
 const S = {
-  mode: "",            // "linked" | "alone"
   me: null, acc: null, db: null, online: navigator.onLine !== false,
   M: { buses: [], conductors: [], routes: [], settings: {}, sheets: new Map(), trips: [] }, // masters (and, linked, the route sheets and ticket trips)
   duty: null,          // the day's duty on this phone
@@ -241,15 +235,15 @@ const S = {
   trip: [],            // tickets of the open trip
   day: [],             // all tickets of this phone, this bus, today
   view: "issue", to: null, cnt: { full: 0, half: 0, stu: 0, lug: 0 }, pay: "Cash", ta: false,
-  outbox: 0, outErr: "", office: { tab: "live", date: todayISO(), bus: "", open: null, edit: null }, ownerOk: false
+  outbox: 0, outErr: "", office: { tab: "live", date: todayISO(), bus: "", open: null, edit: null }
 };
 const PAX = [["full", "Full", "முழு"], ["half", "Half", "அரை"], ["stu", "Student", "மாணவர்"], ["lug", "Luggage", "சுமை"]];
 const VOID_WHY = ["Wrong stop", "Wrong number of passengers", "Printer did not print", "Passenger got down before paying", "Other"];
 const busOf = id => S.M.buses.find(b => b.id === id);
 const routeOf = id => S.M.routes.find(r => r.id === id);
 const cdOf = id => S.M.conductors.find(c => c.id === id);
-const office = () => S.mode === "alone" ? S.ownerOk : !!S.acc && S.acc.office;
-const canTicket = () => S.mode === "alone" || !!S.acc && (S.acc.office || S.acc.conductor);
+const office = () => !!S.acc?.admin;
+const canTicket = () => !!S.acc && (S.acc.admin || S.acc.conductor);
 
 /* ================= fares =================
    A route's fare is the office's figure for that pair of stops in the approved fare chart; there is no worked-out fare.
@@ -282,20 +276,17 @@ async function startLinked() {
   sub("buses", L => { S.M.buses = L.filter(b => b.status !== "Inactive").map(b => ({ id: b.id, plate: b.plate || b.id })).sort((a, b) => a.plate.localeCompare(b.plate)); });
   sub("conductors", L => { S.M.conductors = L.filter(c => c.status !== "Inactive").map(c => ({ id: c.id, name: c.name || "", phone: c.phone || "" })).sort((a, b) => a.name.localeCompare(b.name)); });
   sub("ticketRoutes", L => { S.M.routes = L.filter(r => r.stops?.length >= 2).sort((a, b) => String(a.name).localeCompare(String(b.name))); });
-  sub("appUsers", L => { S.M.users = L; const rec = L.find(u => u.accountId === S.me.id); S.myRec = rec || null; S.acc = accessOf(rec);
-    // Someone who signed up with an email and has no role yet: ask the admin for access (once per visit)
-    if (!rec && !S.me.isOwner && !S._asked) { S._asked = true; S.db.collection("accessRequests").doc(S.me.id).set({ id: S.me.id, name: S.me.name || "", email: S.me.email || "", at: nowISO() }).catch(() => {}); } });
-  sub("accessRequests", L => { S.M.requests = L; }); // the server sends these to admins only
+  sub("appUsers", L => { S.M.users = L.filter(u => !u.shared); const rec = L.find(u => u.accountId === S.me.id); S.myRec = rec || null; S.acc = accessOf(rec); });
   sub("ticketTrips", L => { S.M.trips = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
   S.db.collection("appMeta").doc("ticketing").onSnapshot(d => { S.M.settings = d.exists ? d.data() : {}; paint(); }, () => {});
   setInterval(flush, 15000); window.addEventListener("online", () => { S.online = true; flush(); paint(); }); window.addEventListener("offline", () => { S.online = false; paint(); });
 }
-// Same roles as the server (lib/access.js): Admin (everything, users too), Office (routes, fares, buses, conductors,
-// every trip), Conductor (issues tickets). Owners are always Admin.
+// Same roles as the server (lib/access.js): Admin (everything) and Conductor (the shared login opened with the PIN).
+// Owners are always Admin.
 function accessOf(rec) {
-  if (S.me?.isOwner || rec?.role === "Admin" && rec.status !== "Inactive") return { admin: true, office: true };
+  if (S.me?.isOwner || rec?.role === "Admin" && rec.status !== "Inactive") return { admin: true };
   if (!rec || rec.status === "Inactive") return null;
-  return rec.role === "Office" ? { admin: false, office: true } : rec.role === "Conductor" ? { admin: false, office: false, conductor: true } : null;
+  return rec.role === "Conductor" ? { admin: false, conductor: true } : null;
 }
 const shiftDay = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
@@ -308,7 +299,7 @@ let qSeq = 0;
 async function queue(item, now = false) { item.key = item.key || `${Date.now()}-${uid()}`; item.at = Date.now() * 1000 + (qSeq++ % 1000); await IDB.put("outbox", item); S.outbox = (await IDB.all("outbox").catch(() => [])).length; if (now) flush(); }
 let flushing = null;
 function flush() {
-  if (S.mode !== "linked" || !S.db) return;
+  if (!S.db) return;
   const was = S.outbox + "|" + S.outErr; // redraw only when something on screen changed, so typing is not interrupted
   flushing ||= doFlush().finally(() => { flushing = null; if (S.outbox + "|" + S.outErr !== was) paint(); });
   return flushing;
@@ -330,29 +321,19 @@ async function doFlush() {
     }
   }
 }
-/* ================= standalone: this phone only ================= */
-async function startAlone() {
-  const m = await kvGet("masters", null);
-  S.M.buses = m?.buses || []; S.M.conductors = m?.conductors || []; S.M.routes = m?.routes || []; S.M.settings = m?.settings || {};
-}
-const saveMasters = () => kvSet("masters", { buses: S.M.buses, conductors: S.M.conductors, routes: S.M.routes, settings: S.M.settings });
-
 /* ================= masters writes (office) ================= */
 async function saveRoute(r) {
   r.updatedOn = nowISO(); r.byName = who();
-  if (S.mode === "alone") { const i = S.M.routes.findIndex(x => x.id === r.id); if (i >= 0) S.M.routes[i] = r; else S.M.routes.push(r); await saveMasters(); return; }
   await S.db.collection("ticketRoutes").doc(r.id).set(r);
 }
 async function deleteRoute(id) {
-  if (S.mode === "alone") { S.M.routes = S.M.routes.filter(x => x.id !== id); await saveMasters(); return; }
   await S.db.collection("ticketRoutes").doc(id).delete();
 }
 async function saveSettings(x) {
   S.M.settings = { ...S.M.settings, ...x, updatedOn: nowISO(), byName: who() };
-  if (S.mode === "alone") return saveMasters();
   await S.db.collection("appMeta").doc("ticketing").set(S.M.settings);
 }
-const who = () => S.mode === "alone" ? (S.M.settings.owner || "Owner") : (S.myRec?.name || S.me?.name || "");
+const who = () => S.myRec?.name || S.me?.name || "";
 
 /* ================= duty, tickets, trips ================= */
 async function loadDay() {
@@ -375,7 +356,7 @@ async function issue() {
   const d = S.duty, r = routeOf(d.routeId); if (!r || S.to == null) return;
   if (fareOf(r, d.at, S.to) == null) { toast("Fare not entered for this stop. Ask the office."); S.to = null; paint(); return; }
   const seq = await nextNo(), at = new Date(), f = fareOf(r, d.at, S.to);
-  const t = { id: `${S.machine.id}-${seq}`, seq, no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id, mode: S.mode,
+  const t = { id: `${S.machine.id}-${seq}`, seq, no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id,
     date: todayISO(), time: hm(at), at: at.toISOString(), busId: d.busId, busPlate: busOf(d.busId)?.plate || "", routeId: r.id, routeName: r.name, trip: d.trip, dir: d.dir,
     from: d.at, to: S.to, fromName: r.stops[d.at].n, toName: r.stops[S.to].n, fromTa: r.stops[d.at].ta || "", toTa: r.stops[S.to].ta || "",
     fromPr: r.stops[d.at].pn || "", toPr: r.stops[S.to].pn || "", fromPrTa: r.stops[d.at].pt || "", toPrTa: r.stops[S.to].pt || "", km: kmOf(r, d.at, S.to),
@@ -400,7 +381,7 @@ function tripDoc(status) {
     openedAt: L[0]?.at || nowISO(), updatedOn: nowISO(), ...(status === "closed" ? { closedAt: nowISO() } : {}),
     tk: L.map(t => [t.seq, t.time, t.from, t.to, t.cnt.full, t.cnt.half, t.cnt.stu, t.cnt.lug, t.amt, t.pay === "UPI" ? 1 : 0, t.void?.reason || "", t.void?.at || ""]) };
 }
-async function sendTrip(status) { if (S.mode !== "linked" || !S.duty || !S.trip.length && status === "open") return; const doc = tripDoc(status); await queue({ key: "trip:" + doc.id, op: "set", coll: "ticketTrips", id: doc.id, data: doc }, status === "closed"); return doc; }
+async function sendTrip(status) { if (!S.duty || !S.trip.length && status === "open") return; const doc = tripDoc(status); await queue({ key: "trip:" + doc.id, op: "set", coll: "ticketTrips", id: doc.id, data: doc }, status === "closed"); return doc; }
 // A trip from the server, as tickets (the office screens).
 function expandTrip(tr) {
   const st = tr.stops || [], nm = i => (Array.isArray(st[i]) ? st[i][0] : st[i]) || "", km = i => Array.isArray(st[i]) ? num(st[i][1]) : 0;
@@ -411,13 +392,18 @@ function expandTrip(tr) {
 async function closeTrip() {
   const d = S.duty, r = routeOf(d.routeId), doc = tripDoc("closed"), tripId = doc.id;
   const key = "trips-" + d.date + "-" + d.busId, list = await kvGet(key, []); list.push({ ...doc, tk: undefined }); await kvSet(key, list);
-  if (S.mode === "linked") await queue({ key: "trip:" + tripId, op: "set", coll: "ticketTrips", id: tripId, data: doc }, true); // the server sends the amount to Fleet Operations
+  await queue({ key: "trip:" + tripId, op: "set", coll: "ticketTrips", id: tripId, data: doc }, true); // the server sends the amount to Fleet Operations
   d.trip++; d.dir = -d.dir; d.at = d.dir === 1 ? 0 : r.stops.length - 1; await kvSet("duty", d);
   S.view = "issue"; S.to = null; await loadDay(); paint();
-  toast(S.mode === "linked" ? (doc.trip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`) : `Trip ${doc.trip} closed · ${rs(doc.amt)} saved to the day report`, 3600);
+  toast(doc.trip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`, 3600);
   printTripSummary(doc);
 }
-async function endDuty() { S.duty = null; await kvSet("duty", null); S.view = "issue"; paint(); }
+async function endDuty() {
+  S.duty = null; await kvSet("duty", null); S.view = "issue";
+  // A conductor phone goes back to the start screen, so the next conductor enters the PIN. Tickets not sent yet stay queued.
+  if (S.acc?.conductor) { await flush(); try { await fetch("/api/auth", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }); } catch {} location.reload(); return; }
+  paint();
+}
 
 /* ================= printing =================
    Each ticket is drawn as a picture 384 dots wide (a 58 mm printer), so Tamil prints too, and sent to a Bluetooth
@@ -546,7 +532,7 @@ const ICON = {
   menu: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
 };
 function topBar(title, sub, right = "") {
-  const net = S.mode === "linked" ? `<span class="net${S.online ? "" : " off"}"><i></i>${S.online ? "Online" : "No signal"}${S.outbox ? ` · ${S.outbox} to send` : ""}</span>` : `<span class="net"><i></i>This phone only</span>`;
+  const net = `<span class="net${S.online ? "" : " off"}"><i></i>${S.online ? "Online" : "No signal"}${S.outbox ? ` · ${S.outbox} to send` : ""}</span>`;
   return `<header class="bar"><button type="button" class="ib" data-a="menu" aria-label="Menu">${ICON.menu}</button><div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span>${net}</div>${right}</header>`;
 }
 let painting = false;
@@ -572,14 +558,12 @@ function render() {
 }
 function drawScreen() {
   const app = $("app"); app.classList.toggle("wide", S.view === "office"); app.classList.remove("fit");
-  if (!S.mode) return app.innerHTML = chooseHtml();
-  if (S.mode === "linked" && !S.me) return app.innerHTML = `<div class="boot"><div><b style="font-size:22px">VBS Ticket</b><p class="sub">Signing in…</p></div></div>`;
-  if (S.mode === "linked" && S.acc === null && S.myRec !== undefined) return app.innerHTML = topBar("VBS Ticket", S.me?.name || "") + `<main><div class="card"><h2>No access yet</h2><p class="sub">Your login is not set up in VBS Ticket yet. Ask the office admin to give you a role (Conductor or Office) in Office › Settings › Users.</p></div>${menuHtml()}</main>`;
-  if (S.mode === "alone" && !S.M.routes.length) return app.innerHTML = setupHtml();
+  if (!S.me) return app.innerHTML = `<div class="boot"><div><b style="font-size:22px">VBS Ticket</b><p class="sub">Signing in…</p></div></div>`;
+  if (S.acc === null && S.myRec !== undefined) return app.innerHTML = topBar("VBS Ticket", S.me?.name || "") + `<main><div class="card"><h2>No access</h2><p class="sub">This login has been turned off. Ask the admin.</p></div>${menuHtml()}</main>`;
   if (S.view === "office" && office()) return app.innerHTML = officeHtml();
-  if (S.view === "menu") return app.innerHTML = topBar("Menu", modeName()) + `<main>${menuHtml()}</main>`;
+  if (S.view === "menu") return app.innerHTML = topBar("Menu", roleName()) + `<main>${menuHtml()}</main>`;
   if (S.view === "printer") return app.innerHTML = topBar("Printer", PR.ch ? "Connected: " + PR.name : "Not connected") + `<main>${printerHtml()}</main>`;
-  if (!S.duty || S.duty.date !== todayISO() || !routeOf(S.duty.routeId) || (S.mode === "linked" && !busOf(S.duty.busId) && S.M.buses.length)) return app.innerHTML = dutyHtml();
+  if (!S.duty || S.duty.date !== todayISO() || !routeOf(S.duty.routeId) || (!busOf(S.duty.busId) && S.M.buses.length)) return app.innerHTML = dutyHtml();
   const r = routeOf(S.duty.routeId), b = busOf(S.duty.busId), x = tripTot(S.trip), dayX = tripTot(S.day);
   const ends = `${r.stops[S.duty.dir === 1 ? 0 : r.stops.length - 1].n.split(" ")[0]} → ${r.stops[S.duty.dir === 1 ? r.stops.length - 1 : 0].n.split(" ")[0]}`;
   const head = topBar(`Trip ${S.duty.trip} · ${ends}`, `${b?.plate || ""}${S.duty.conductorName ? " · " + S.duty.conductorName : ""}`, `<div class="amt"><b>${rs(x.cash + x.upi)}</b><span>${x.n} tickets · ${x.pax} pax</span></div>`);
@@ -589,47 +573,30 @@ function drawScreen() {
   const tab = (v, l, i) => `<button type="button" role="tab" data-v="${v}" aria-selected="${S.view === v}">${ICON[i]}${l}</button>`;
   app.innerHTML = head + `<main>${S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : ""}${body}</main><nav class="tabs" role="tablist">${tab("issue", "Issue", "issue")}${tab("list", "Tickets", "list")}${tab("close", "Close trip", "close")}${tab("day", "Day", "day")}</nav>`;
 }
-const modeName = () => S.mode === "linked" ? "Shared with the office" : "Standalone · this phone";
-function chooseHtml() {
-  return `<div class="hero"><h1>VBS Ticket</h1><p>The conductor's ticket machine. Choose how this phone works. You can change it later from the menu.</p></div>
-  <main><div class="choose">
-    <button type="button" class="pri" data-a="mode" data-v="linked"><b>Shared with the office</b><span>Sign in with your VBS Ticket login. Buses, conductors, routes and fares come from the office, and each closed trip's amount goes to the bus's trip sheet in Fleet Operations.</span></button>
-    <button type="button" data-a="mode" data-v="alone"><b>Use on its own</b><span>No office server needed. Set up your buses, conductors, route and fares on this phone. Tickets and reports stay on this phone and download as Excel (CSV).</span></button>
-  </div></main>`;
-}
-function setupHtml() {
-  return `<div class="hero"><h1>Set up VBS Ticket</h1><p>On its own, on this phone. You can add more buses, conductors and routes later in Office.</p></div>
-  <main><form class="card" id="setupF" style="display:flex;flex-direction:column;gap:10px">
-    <label class="f" for="suCo">Name on the ticket<input id="suCo" required maxlength="40" placeholder="e.g. VBS Travels"></label>
-    <label class="f" for="suBus">Bus number<input id="suBus" required maxlength="20" placeholder="e.g. TN 23 AB 1234" autocapitalize="characters"></label>
-    <label class="f" for="suCd">Conductors (one name per line)<textarea id="suCd" rows="3" placeholder="Names"></textarea></label>
-    <label class="f" for="suPin">Owner PIN (4 digits, keeps Office for the owner)<input id="suPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label>
-    <label class="f" for="suRt">First route<select id="suRt"><option value="sample">Vellore – Arakkonam (sample stops and fares, change them in Office)</option><option value="blank">An empty route, I'll add the stops</option></select></label>
-    <button class="big" type="submit">Start</button>
-    <button class="btn" type="button" data-a="mode" data-v="">Back</button>
-  </form></main>`;
-}
+const roleName = () => S.acc?.admin ? "Admin" : "Conductor";
+// A conductor machine (set up by an admin from the menu) opens straight to the PIN pad.
+const isMachine = () => { try { return localStorage.getItem("vt-machine") === "1"; } catch { return false; } };
 function dutyHtml() {
   const busSel = S.M.buses.length ? S.M.buses : [], rs0 = S.M.routes, me = myConductor();
   const last = S._lastDuty || {}, q = new URLSearchParams(location.search), qb = q.get("bus");
   const pickBus = qb && busOf(qb) ? qb : last.busId && busOf(last.busId) ? last.busId : busSel[0]?.id || "";
   const pickRoute = last.routeId && routeOf(last.routeId) ? last.routeId : rs0[0]?.id || "";
-  if (!rs0.length) return topBar("Start duty", modeName()) + `<main><div class="card"><h2>No route set up yet</h2><p class="sub">${office() ? "Add the route's stops and fares first." : "The office must add the route's stops and fares in VBS Ticket › Office › Routes & fares."}</p>${office() ? `<div class="row" style="margin-top:10px"><button class="btn dark" type="button" data-a="office">Open Office</button></div>` : ""}</div></main>`;
-  if (!busSel.length) return topBar("Start duty", modeName()) + `<main><div class="card"><h2>No route buses yet</h2><p class="sub">${office() ? "Add a bus in Office › Settings." : "The office must add the buses in VBS Ticket › Office › Settings."}</p></div></main>`;
+  if (!rs0.length) return topBar("Start duty", roleName()) + `<main><div class="card"><h2>No route set up yet</h2><p class="sub">${office() ? "Add the route's stops and fares first." : "The admin must add the route's stops and fares in VBS Ticket › Office › Routes & fares."}</p>${office() ? `<div class="row" style="margin-top:10px"><button class="btn dark" type="button" data-a="office">Open Office</button></div>` : ""}</div></main>`;
+  if (!busSel.length) return topBar("Start duty", roleName()) + `<main><div class="card"><h2>No route buses yet</h2><p class="sub">${office() ? "Add a bus in Office › Settings." : "The admin must add the buses in VBS Ticket › Office › Settings."}</p></div></main>`;
   const r = routeOf(pickRoute), A = r.stops[0].n, B = r.stops.at(-1).n;
-  return topBar("Start duty", modeName()) + `<main><form class="card" id="dutyF" style="display:flex;flex-direction:column;gap:10px">
+  return topBar("Start duty", roleName()) + `<main><form class="card" id="dutyF" style="display:flex;flex-direction:column;gap:10px">
     <h2>Today · ${dmy(todayISO())}</h2>
     <label class="f" for="duBus">Bus<select id="duBus">${busSel.map(b => `<option value="${esc(b.id)}"${b.id === pickBus ? " selected" : ""}>${esc(b.plate)}</option>`).join("")}</select></label>
     <label class="f" for="duRt">Route<select id="duRt">${rs0.map(x => `<option value="${esc(x.id)}"${x.id === pickRoute ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
     <label class="f" for="duCd">Conductor<select id="duCd">${S.M.conductors.length ? "" : `<option value="">${esc(who())}</option>`}${S.M.conductors.map(c => `<option value="${esc(c.id)}"${(me && me.id === c.id) || (!me && last.conductorId === c.id) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
     <div class="grid2"><label class="f" for="duFrom">First trip starts at<select id="duFrom"><option value="a">${esc(A)}</option><option value="b"${last.dir === -1 ? " selected" : ""}>${esc(B)}</option></select></label>
     <label class="f" for="duTrip">Trip number<input id="duTrip" type="number" min="1" max="9" value="${S._nextTrip || 1}" inputmode="numeric"></label></div>
-    <p class="sub">${S.mode === "linked" ? "Each closed trip goes into this bus's route trip sheet for today (Trip 1 to Trip 5)." : "Tickets and trips are kept on this phone."}</p>
+    <p class="sub">Each closed trip goes into this bus's route trip sheet for today (Trip 1 to Trip 5).</p>
     <button class="big" type="submit">Start duty</button>
   </form></main>`;
 }
 function myConductor() {
-  if (S.mode !== "linked") return null; const rec = S.myRec; if (!rec) return null;
+  const rec = S.myRec; if (!rec || rec.shared) return null;
   if (rec.conductorId) { const c = S.M.conductors.find(c => c.id === rec.conductorId); if (c) return c; }
   const nm = String(rec.name || "").trim().toUpperCase(), ph = String(rec.phone || "").replace(/\D/g, "").slice(-10);
   return S.M.conductors.find(c => nm && c.name.trim().toUpperCase() === nm) || (ph.length === 10 ? S.M.conductors.find(c => c.phone.replace(/\D/g, "").slice(-10) === ph) : null) || null;
@@ -661,7 +628,7 @@ function issueHtml(r) {
 }
 function listHtml() {
   const L = [...S.trip].reverse();
-  return `<div class="lbl"><span>Trip ${S.duty.trip} · ${L.length} tickets</span><span>${S.outbox ? `${S.outbox} not sent yet` : S.mode === "linked" ? "All sent" : ""}</span></div>` +
+  return `<div class="lbl"><span>Trip ${S.duty.trip} · ${L.length} tickets</span><span>${S.outbox ? `${S.outbox} not sent yet` : "All sent"}</span></div>` +
     (L.length ? L.map(t => `<div class="lg${t.void ? " void" : ""}"><div class="i"><b>${esc(t.no.split("-")[1])} · ${esc(t.fromName)} → ${esc(t.toName)} · ${rs(t.amt)}</b><span>${t.time} · ${paxTxt(t.cnt)} · ${t.pay}${t.void ? ` · Void: ${esc(t.void.reason)}` : ""}</span></div>` +
       `<button type="button" class="btn sm" data-reprint="${esc(t.id)}">Print</button>${t.void ? "" : `<button type="button" class="btn sm" data-void="${esc(t.id)}">Void</button>`}</div>`).join("") : `<div class="card"><p class="sub">No tickets on this trip yet.</p></div>`);
 }
@@ -669,7 +636,7 @@ const paxTxt = c => [c.full ? `${c.full} full` : "", c.half ? `${c.half} half` :
 function closeHtml(r, x) {
   return `<div class="card"><h2>Close Trip ${S.duty.trip}</h2><div class="kv" style="margin-top:8px"><div><span>Tickets</span><b>${x.n}</b></div><div><span>Passengers</span><b>${x.pax}</b></div><div><span>Cash</span><b>${rs(x.cash)}</b></div><div><span>UPI</span><b>${rs(x.upi)}</b></div></div>
     ${x.voids ? `<p class="sub" style="margin-top:8px">${x.voids} voided ticket${x.voids === 1 ? " is" : "s are"} kept on record and not counted.</p>` : ""}
-    ${S.mode === "linked" ? (S.duty.trip > 5 ? `<div class="msg" style="margin-top:10px">The Fleet Operations trip sheet has Trip 1 to Trip 5. Trip ${S.duty.trip} is kept in Tickets for the office.</div>` : `<p class="sub" style="margin-top:8px">${rs(x.cash + x.upi)} goes into Trip ${S.duty.trip} of today's Fleet Operations trip sheet for ${esc(busOf(S.duty.busId)?.plate || "")}, if that sheet hasn't been sent to the office yet. The Day tab shows how it went.</p>`) : ""}
+    ${S.duty.trip > 5 ? `<div class="msg" style="margin-top:10px">The Fleet Operations trip sheet has Trip 1 to Trip 5. Trip ${S.duty.trip} is kept in Tickets for the office.</div>` : `<p class="sub" style="margin-top:8px">${rs(x.cash + x.upi)} goes into Trip ${S.duty.trip} of today's Fleet Operations trip sheet for ${esc(busOf(S.duty.busId)?.plate || "")}, if that sheet hasn't been sent to the office yet. The Day tab shows how it went.</p>`}
     <button type="button" class="big" style="width:100%;margin-top:12px" data-a="closetrip">Close trip · ${rs(x.cash + x.upi)}</button>
     <p class="sub" style="margin-top:8px">The next trip starts from ${esc(r.stops[S.duty.dir === 1 ? r.stops.length - 1 : 0].n)}.</p></div>`;
 }
@@ -681,7 +648,7 @@ function sheetSay(st, onServer = true) {
 }
 function dayHtml() {
   const key = "trips-" + todayISO() + "-" + S.duty.busId, list = S._closed || [], cur = tripTot(S.trip), all = tripTot(S.day);
-  const sent = t => { if (S.mode !== "linked") return ""; const sv = (S.M.trips || []).find(x => x.id === t.id), st = sv?.sheet; return `<br><small class="${/^not sent/.test(st || "") ? "warnt" : "sub"}">${esc(sheetSay(st, !!sv))}</small>`; };
+  const sent = t => { const sv = (S.M.trips || []).find(x => x.id === t.id), st = sv?.sheet; return `<br><small class="${/^not sent/.test(st || "") ? "warnt" : "sub"}">${esc(sheetSay(st, !!sv))}</small>`; };
   const rows = list.map(t => `<tr><td>Trip ${t.trip}${sent(t)}</td><td class="n">${t.tickets}</td><td class="n">${t.pax}</td><td class="n">${rs(t.cash)}</td><td class="n">${rs(t.upi)}</td><td class="n"><b>${rs(t.amt)}</b></td></tr>`).join("") +
     (cur.n ? `<tr><td>Trip ${S.duty.trip} <span class="pill open">open</span></td><td class="n">${cur.n}</td><td class="n">${cur.pax}</td><td class="n">${rs(cur.cash)}</td><td class="n">${rs(cur.upi)}</td><td class="n"><b>${rs(cur.cash + cur.upi)}</b></td></tr>` : "");
   return `<div class="card"><h2>Today · ${esc(busOf(S.duty.busId)?.plate || "")}</h2><p class="sub">${dmy(todayISO())}${S.duty.conductorName ? " · " + esc(S.duty.conductorName) : ""}</p>
@@ -695,10 +662,10 @@ function menuHtml() {
   return `<div class="menu">
     ${S.duty ? `<button type="button" data-v="issue">Back to tickets</button>` : ""}
     <button type="button" data-a="printer">Printer · ${PR.ch ? "connected" : how === "none" ? "off" : how === "phone" ? "phone print" : "Bluetooth"}</button>
-    ${office() || S.mode === "alone" ? `<button type="button" data-a="office">Office · routes, fares, live tickets${S.mode === "alone" && !S.ownerOk ? " (owner PIN)" : ""}</button>` : ""}
+    ${office() ? `<button type="button" data-a="office">Office · routes, fares, live tickets</button>` : ""}
     <button type="button" data-a="install">Add VBS Ticket to the home screen</button>
-    <button type="button" data-a="switch">Change how this phone works (${esc(modeName())})</button>
-  </div>${S.mode === "linked" ? `<aside id="side"><div id="who">${esc(S.me?.name || "")}${S.myRec?.role ? " · " + esc(S.myRec.role) : ""}</div></aside>` : ""}
+    ${S.acc?.admin ? `<button type="button" data-a="machine">${isMachine() ? "Make this a normal phone again" : "Make this a conductor machine"}</button>` : ""}
+  </div><aside id="side"><div id="who">${esc(S.acc?.conductor ? "Conductor" : S.me?.name || "")}${S.acc?.admin ? " · Admin" : ""}</div></aside>
   <p class="sub">VBS Ticket ${document.querySelector('meta[name="app-ver"]').content} · machine ${esc(S.machine?.id || "")}</p>`;
 }
 function printerHtml() {
@@ -715,13 +682,12 @@ function printerHtml() {
 function officeHtml() {
   const t = S.office.tab, tab = (k, l) => `<button type="button" role="tab" data-otab="${k}" aria-selected="${t === k}">${l}</button>`;
   const body = t === "routes" ? routesHtml() : t === "settings" ? settingsHtml() : liveHtml();
-  return topBar("Office", modeName()) + `<main><div class="otabs" role="tablist">${tab("live", "Tickets & trips")}${tab("routes", "Routes & fares")}${tab("settings", "Settings")}</div>${body}
+  return topBar("Office", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Tickets & trips")}${tab("routes", "Routes & fares")}${tab("settings", "Settings")}</div>${body}
     <button type="button" class="btn" data-v="issue">Back to ticket machine</button></main>`;
 }
 function officeData() {
   const date = S.office.date;
-  if (S.mode === "linked") { const T = (S.M.trips || []).filter(x => x.date === date); return { tickets: T.flatMap(expandTrip), trips: T.filter(x => x.status === "closed") }; }
-  return { tickets: S._officeTickets || [], trips: S._officeTrips || [] };
+  const T = (S.M.trips || []).filter(x => x.date === date); return { tickets: T.flatMap(expandTrip), trips: T.filter(x => x.status === "closed") };
 }
 function liveHtml() {
   const { tickets, trips } = officeData(), groups = new Map();
@@ -731,7 +697,7 @@ function liveHtml() {
   const tot = tripTot(tickets.filter(t => !S.office.bus || t.busId === S.office.bus));
   const buses = [...new Map([...S.M.buses.map(b => [b.id, b.plate]), ...tickets.map(t => [t.busId, t.busPlate])]).entries()];
   const rows = G.map(g => { const x = g.closed ? { n: g.closed.tickets, pax: g.closed.pax, cash: g.closed.cash, upi: g.closed.upi, voids: g.closed.voids } : tripTot(g.L), key = `${g.busId}|${g.trip}`;
-    return `<tr data-open="${esc(key)}"><td>${esc(g.plate)}</td><td>Trip ${g.trip}</td><td>${g.closed ? `<span class="pill ok">closed</span>${S.mode === "linked" ? `<br><small class="${/^not sent/.test(g.closed.sheet || "") ? "warnt" : "sub"}">${esc(sheetSay(g.closed.sheet))}</small>${/^not sent/.test(g.closed.sheet || "") ? ` <button type="button" class="btn sm" data-resend="${esc(g.closed.id)}">Send again</button>` : ""}` : ""}` : `<span class="pill open">open</span>`}</td><td class="n">${x.n}</td><td class="n">${x.pax}</td><td class="n">${rs(x.cash)}</td><td class="n">${rs(x.upi)}</td><td class="n"><b>${rs(x.cash + x.upi)}</b></td><td class="n">${x.voids ? `<span class="pill bad">${x.voids}</span>` : "0"}</td></tr>` +
+    return `<tr data-open="${esc(key)}"><td>${esc(g.plate)}</td><td>Trip ${g.trip}</td><td>${g.closed ? `<span class="pill ok">closed</span><br><small class="${/^not sent/.test(g.closed.sheet || "") ? "warnt" : "sub"}">${esc(sheetSay(g.closed.sheet))}</small>${/^not sent/.test(g.closed.sheet || "") ? ` <button type="button" class="btn sm" data-resend="${esc(g.closed.id)}">Send again</button>` : ""}` : `<span class="pill open">open</span>`}</td><td class="n">${x.n}</td><td class="n">${x.pax}</td><td class="n">${rs(x.cash)}</td><td class="n">${rs(x.upi)}</td><td class="n"><b>${rs(x.cash + x.upi)}</b></td><td class="n">${x.voids ? `<span class="pill bad">${x.voids}</span>` : "0"}</td></tr>` +
       (S.office.open === key ? `<tr><td colspan="9"><div style="display:flex;flex-direction:column;gap:4px">${g.L.sort((a, b) => a.seq - b.seq).map(t => `<div class="lg${t.void ? " void" : ""}"><div class="i"><b>${esc(t.no)} · ${esc(t.fromName)} → ${esc(t.toName)} · ${rs(t.amt)}</b><span>${t.time} · ${paxTxt(t.cnt)} · ${t.pay} · ${esc(t.conductorName || t.byName || "")}${t.void ? ` · Void: ${esc(t.void.reason)} (${esc(t.void.by || "")})` : ""}</span></div></div>`).join("") || `<span class="sub">The tickets of this trip are on the conductor's phone.</span>`}</div></td></tr>` : "");
   }).join("");
   return `<div class="card"><div class="grid2"><label class="f" for="ofDate">Date<input type="date" id="ofDate" value="${esc(S.office.date)}"></label>
@@ -776,21 +742,21 @@ function settingsHtml() {
     <label class="f" for="seUpiN">Name shown in the passenger's UPI app<input id="seUpiN" value="${esc(s.upiName || "")}" maxlength="40"></label>
     <button class="btn dark" type="submit">Save</button></form>
   ${busesCard()}${conductorsCard()}
-  ${S.mode === "linked" ? linkCard() + (S.acc?.admin ? usersCard() : "") : `<div class="card"><h3>Owner PIN</h3><div class="row"><input id="newPin" inputmode="numeric" maxlength="4" style="flex:2;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 4-digit PIN" aria-label="New owner PIN"><button type="button" class="btn" data-a="pinset">Change PIN</button></div></div>`}`;
+  ${pinCard()}${linkCard()}${usersCard()}`;
 }
 const inp = (id, ph, extra = "") => `<input id="${id}" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="${ph}" aria-label="${ph}" ${extra}>`;
 // Buses: on the shared app the plate number is how Fleet Operations finds the bus for its trip sheet.
 function busesCard() {
   const L = S.office.link, known = new Map((L?.buses || []).map(b => [b.id, b.known]));
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Buses</h3>
-    ${S.mode === "linked" ? `<p class="sub">Use the same bus number as in Fleet Operations: that is how each closed trip's amount finds the bus's trip sheet.</p>` : ""}
-    ${S.M.buses.map(b => `<div class="lg"><div class="i"><b>${esc(b.plate)}</b>${S.mode === "linked" && L?.ok ? `<span class="${known.get(b.id) ? "" : "warnt"}">${known.get(b.id) ? "✓ Found in Fleet Operations" : "Not found in Fleet Operations: check the number"}</span>` : ""}</div><button type="button" class="btn sm" data-bdel="${esc(b.id)}">Remove</button></div>`).join("") || `<p class="sub">No buses yet.</p>`}
+    <p class="sub">Use the same bus number as in Fleet Operations: that is how each closed trip's amount finds the bus's trip sheet.</p>
+    ${S.M.buses.map(b => `<div class="lg"><div class="i"><b>${esc(b.plate)}</b>${L?.ok ? `<span class="${known.get(b.id) ? "" : "warnt"}">${known.get(b.id) ? "✓ Found in Fleet Operations" : "Not found in Fleet Operations: check the number"}</span>` : ""}</div><button type="button" class="btn sm" data-bdel="${esc(b.id)}">Remove</button></div>`).join("") || `<p class="sub">No buses yet.</p>`}
     <div class="row">${inp("newBus", "Bus number, e.g. TN 23 AB 1234", 'autocapitalize="characters" maxlength="20"')}<button type="button" class="btn" data-a="badd">Add bus</button></div></div>`;
 }
 function conductorsCard() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductors</h3>
     ${S.M.conductors.map(c => `<div class="lg"><div class="i"><b>${esc(c.name)}</b>${c.phone ? `<span>${esc(c.phone)}</span>` : ""}</div><button type="button" class="btn sm" data-cdel="${esc(c.id)}">Remove</button></div>`).join("") || `<p class="sub">No conductors yet.</p>`}
-    <div class="row">${inp("newCd", "Name", 'maxlength="60"')}${S.mode === "linked" ? inp("newCdPh", "Mobile (optional)", 'inputmode="tel" maxlength="14"') : ""}<button type="button" class="btn" data-a="cadd">Add conductor</button></div></div>`;
+    <div class="row">${inp("newCd", "Name", 'maxlength="60"')}${inp("newCdPh", "Mobile (optional)", 'inputmode="tel" maxlength="14"')}<button type="button" class="btn" data-a="cadd">Add conductor</button></div></div>`;
 }
 // The one link to Fleet Operations: is it answering, the move of the old data, and trips whose amount did not get through.
 function linkCard() {
@@ -800,29 +766,33 @@ function linkCard() {
     ${!L ? `<p class="sub">Checking…</p>` : !L.ready ? `<div class="msg">The link isn't set up yet. In Vercel, this app needs FLEET_URL and TICKET_LINK_KEY, and Fleet Operations needs the same TICKET_LINK_KEY.</div>`
       : L.ok ? `<div class="msg ok">Connected to ${esc(L.host)}.</div>` : `<div class="msg bad">Fleet Operations isn't answering: ${esc(L.error || "")}</div>`}
     ${bad.length ? `<div class="msg bad">${bad.length} closed trip${bad.length === 1 ? "'s amount has" : "s' amounts have"} not reached Fleet Operations yet.</div><button type="button" class="btn" data-a="lkresendall">Send ${bad.length === 1 ? "it" : "them"} again</button>` : ""}
-    <div class="row"><button type="button" class="btn" data-a="lkcheck">Check the link</button>${S.acc?.admin && L?.ok ? `<button type="button" class="btn" data-a="lkimport">Move ticket data from Fleet Operations</button><button type="button" class="btn del" data-a="lkpurge">Remove ticket data from Fleet Operations</button>` : ""}</div></div>`;
+    <div style="display:flex;flex-direction:column;gap:8px"><button type="button" class="btn" data-a="lkcheck">Check the link</button>${S.acc?.admin && L?.ok ? `<button type="button" class="btn" data-a="lkimport">Move ticket data from Fleet Operations</button><button type="button" class="btn del" data-a="lkpurge">Remove ticket data from Fleet Operations</button>` : ""}</div></div>`;
 }
-// Users (admins): logins for VBS Ticket only, separate from Fleet Operations. Conductors sign in with a mobile number or user ID.
-const ROLE_SAY = { Admin: "Admin · everything, users too", Office: "Office · routes, fares, buses, trips", Conductor: "Conductor · issues tickets" };
+// The one PIN all conductors use to open the ticket machine. Changing it signs every conductor phone out.
+function pinCard() {
+  const set = S.office.pinReady;
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductor PIN</h3>
+    <p class="sub">All conductors use this one PIN to open the ticket machine. ${set === false ? "<b>Not set yet:</b> conductors can't start until you set it." : "Changing it signs every conductor phone out; give the new PIN to the conductors."}</p>
+    <div class="row"><input id="newPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 4-digit PIN" aria-label="New conductor PIN"><button type="button" class="btn dark" data-a="pinset">${set === false ? "Set PIN" : "Change PIN"}</button></div></div>`;
+}
+// Admins: their own logins for VBS Ticket (user ID and password), separate from Fleet Operations.
 function usersCard() {
-  const U = [...(S.M.users || [])].sort((a, b) => String(a.name).localeCompare(String(b.name))), R = S.M.requests || [];
-  const roleSel = (id, v) => `<select data-urole="${esc(id)}" aria-label="Role">${["Conductor", "Office", "Admin"].map(r => `<option${r === v ? " selected" : ""}>${r}</option>`).join("")}</select>`;
-  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Users</h3>
-    <p class="sub">Logins for VBS Ticket only. They are not Fleet Operations logins.</p>
-    ${R.map(q => `<div class="lg"><div class="i"><b>${esc(q.name || "New login")}</b><span>${esc(q.email || "")} · asked for access</span></div><select id="rq_${esc(q.id)}" aria-label="Role for ${esc(q.name || "")}"><option>Office</option><option>Conductor</option><option>Admin</option></select><button type="button" class="btn sm" data-rqok="${esc(q.id)}">Give access</button></div>`).join("")}
-    ${U.map(u => `<div class="lg${u.status === "Inactive" ? " void" : ""}"><div class="i"><b>${esc(u.name || "")}</b><span>${esc(u.login || u.email || "")}${u.status === "Inactive" ? " · turned off" : ""}</span></div>${roleSel(u.id, u.role)}
-      ${u.login ? `<button type="button" class="btn sm" data-upw="${esc(u.id)}">New password</button>` : ""}<button type="button" class="btn sm" data-uon="${esc(u.id)}">${u.status === "Inactive" ? "Turn on" : "Turn off"}</button></div>`).join("") || `<p class="sub">No users yet. You are signed in as the owner.</p>`}
-    <h3 style="margin-top:6px">Add a login</h3>
-    <div class="grid2"><label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin">Mobile number or user ID<input id="nuLogin" maxlength="20" autocapitalize="characters" placeholder="e.g. 9876543210 or CONMANI01"></label>
-      <label class="f" for="nuRole">Role<select id="nuRole"><option>Conductor</option><option>Office</option><option>Admin</option></select></label><label class="f" for="nuPw">Starting password<input id="nuPw" type="text" autocomplete="off" maxlength="40" placeholder="6 or more characters"></label></div>
-    <p class="sub" style="margin:0">They choose their own password when they first sign in. Office staff with an email can also sign up themselves and get access here.</p>
-    <button type="button" class="btn dark" data-a="uadd">Add login</button><div id="nuMsg"></div></div>`;
+  const U = [...(S.M.users || [])].filter(u => u.role === "Admin").sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Admins</h3>
+    <p class="sub">Admins sign in with a user ID and password and can do everything. These are not Fleet Operations logins.</p>
+    ${U.map(u => `<div class="lg${u.status === "Inactive" ? " void" : ""}"><div class="i"><b>${esc(u.name || "")}</b><span>${esc(u.login || u.email || "")}${u.status === "Inactive" ? " · turned off" : ""}</span></div>
+      ${u.login ? `<button type="button" class="btn sm" data-upw="${esc(u.id)}">New password</button>` : ""}<button type="button" class="btn sm" data-uon="${esc(u.id)}">${u.status === "Inactive" ? "Turn on" : "Turn off"}</button></div>`).join("") || `<p class="sub">No other admins. You are signed in as the owner.</p>`}
+    <h3 style="margin-top:6px">Add an admin</h3>
+    <div class="grid2"><label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin">User ID<input id="nuLogin" maxlength="20" autocapitalize="characters" placeholder="e.g. RAJAOFFICE"></label>
+      <label class="f" for="nuPw">Starting password<input id="nuPw" type="text" autocomplete="off" maxlength="40" placeholder="6 or more characters"></label></div>
+    <p class="sub" style="margin:0">They choose their own password when they first sign in.</p>
+    <button type="button" class="btn dark" data-a="uadd">Add admin</button><div id="nuMsg"></div></div>`;
 }
 async function api(path, body) {
   const r = await fetch("/api/" + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || "Couldn't do that"), { status: r.status }); return j;
 }
-async function linkStatus() { if (S.mode !== "linked" || !office()) return; try { S.office.link = await api("link", { op: "status" }); } catch (e) { S.office.link = { ready: true, ok: false, error: e.message }; } paint(); }
+async function linkStatus() { if (!office()) return; api("auth", { action: "status" }).then(r => { S.office.pinReady = r.pinReady; paint(); }).catch(() => {}); try { S.office.link = await api("link", { op: "status" }); } catch (e) { S.office.link = { ready: true, ok: false, error: e.message }; } paint(); }
 
 /* ================= dialogs ================= */
 function dialog(html, wire) {
@@ -848,13 +818,6 @@ function voidDialog(t) {
     d.querySelector("[data-x]").onclick = close;
     d.querySelectorAll("[data-why]").forEach(b => b.onclick = () => { if (b.dataset.why === "Other") { d.querySelector("#vwBox").hidden = false; d.querySelector("[data-ok]").hidden = false; d.querySelector("#vwOther").focus(); return; } close(); voidTicket(t, b.dataset.why); });
     d.querySelector("[data-ok]").onclick = () => { const w = d.querySelector("#vwOther").value.trim(); if (!w) return; close(); voidTicket(t, w); };
-  });
-}
-function pinDialog(after) {
-  dialog(`<h2>Owner PIN</h2><p class="sub">Office is for the owner. Enter the 4-digit PIN set up on this phone.</p><label class="f" for="pinIn">PIN<input id="pinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label><div id="pinErr" class="sub"></div><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Open Office</button></div>`, (d, close) => {
-    d.querySelector("[data-x]").onclick = close;
-    const go = async () => { const h = await sha("vbs-ticket:" + d.querySelector("#pinIn").value); if (h === S.M.settings.pinHash) { S.ownerOk = true; close(); after(); } else d.querySelector("#pinErr").textContent = "Wrong PIN."; };
-    d.querySelector("[data-ok]").onclick = go; d.querySelector("#pinIn").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
   });
 }
 let installEvt = null; window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
@@ -1051,7 +1014,6 @@ document.addEventListener("click", async e => {
   const b = e.target.closest("button,[data-open]"); if (!b) return;
   const D = b.dataset;
   try {
-    if (D.a === "mode") { S.mode = D.v; await kvSet("mode", S.mode); if (S.mode) return boot(); paint(); return; }
     if (D.v) { S.view = D.v; paint(); return; }
     if (D.to != null) { const r = routeOf(S.duty.routeId); if (!r || fareOf(r, S.duty.at, +D.to) == null) { toast("Fare not entered for this stop. Ask the office."); return; } S.to = +D.to; if (!heads(S.cnt) && !S.cnt.lug) S.cnt.full = 1; paint(); return; }
     if (D.p) { S.cnt[D.p]++; paint(); return; }
@@ -1060,17 +1022,14 @@ document.addEventListener("click", async e => {
     if (D.void) { const t = S.trip.find(x => x.id === D.void); if (t) voidDialog(t); return; }
     if (D.reprint) { const t = S.day.find(x => x.id === D.reprint); if (t) printTicket(t, true); return; }
     if (D.how) { S._printHow = D.how; await kvSet("printHow", D.how); paint(); return; }
-    if (D.otab) { S.office.tab = D.otab; S.office.edit = null; if (D.otab === "live") await officeLoad(); paint(); if (D.otab === "settings") linkStatus(); return; }
+    if (D.otab) { S.office.tab = D.otab; S.office.edit = null; paint(); if (D.otab === "settings") linkStatus(); return; }
     if (D.open && !e.target.closest("button")) { S.office.open = S.office.open === D.open ? null : D.open; paint(); return; }
     if (D.redit) { openRoute(clone(routeOf(D.redit))); return; }
     if (D.smain != null) { readRoute(); const st = S.office.edit.stops[+D.smain]; if (st) st.m = !st.m; paint(); document.querySelector(`[data-smain="${D.smain}"]`)?.focus(); return; }
     if (D.sdel != null) { readRoute(); const i = +D.sdel, n = S.office.edit.stops.length; S.office.edit.stops.splice(i, 1); remapFares([...Array(n).keys()].map(k => k < i ? k : k > i ? k - 1 : -1)); paint(); return; }
-    if (D.bdel) { if (S.mode === "linked") await S.db.collection("buses").doc(D.bdel).delete(); else { S.M.buses = S.M.buses.filter(x => x.id !== D.bdel); await saveMasters(); } paint(); return; }
-    if (D.cdel) { if (S.mode === "linked") await S.db.collection("conductors").doc(D.cdel).delete(); else { S.M.conductors = S.M.conductors.filter(x => x.id !== D.cdel); await saveMasters(); } paint(); return; }
+    if (D.bdel) { await S.db.collection("buses").doc(D.bdel).delete(); paint(); return; }
+    if (D.cdel) { await S.db.collection("conductors").doc(D.cdel).delete(); paint(); return; }
     if (D.resend) { b.disabled = true; const r = await api("link", { op: "resend", id: D.resend }); toast(sheetSay(r.sheet), 4000); paint(); return; }
-    if (D.rqok) { const q = (S.M.requests || []).find(x => x.id === D.rqok); if (!q) return; const id = "u" + uid();
-      await S.db.collection("appUsers").doc(id).set({ id, name: q.name || "", email: q.email || "", role: $("rq_" + D.rqok).value, status: "Active", accountId: q.id });
-      await S.db.collection("accessRequests").doc(q.id).delete().catch(() => {}); toast(`${q.name || "They"} can use VBS Ticket now`); paint(); return; }
     if (D.uon) { const u = (S.M.users || []).find(x => x.id === D.uon); if (!u) return;
       if (u.accountId === S.me.id && u.status !== "Inactive") return toast("You can't turn off your own login");
       await S.db.collection("appUsers").doc(u.id).update({ status: u.status === "Inactive" ? "Active" : "Inactive" }); paint(); return; }
@@ -1086,16 +1045,22 @@ document.addEventListener("click", async e => {
     else if (a === "clr") { S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; paint(); }
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
     else if (a === "closetrip") { b.disabled = true; await closeTrip(); S._closed = await closedTrips(); S._nextTrip = S.duty.trip; paint(); }
-    else if (a === "endduty") { dialog(`<h2>End today's duty?</h2><p class="sub">The tickets stay on this phone${S.mode === "linked" ? " and on the office server" : ""}. ${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>End duty</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); endDuty(); }; }); }
+    else if (a === "endduty") { dialog(`<h2>End today's duty?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.acc?.conductor ? " The phone then goes back to the PIN screen for the next conductor." : ""} ${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>End duty</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); endDuty(); }; }); }
     else if (a === "printday") { const L = S._closed || [], x = tripTot(S.day); printCanvas(draw([[S.M.settings.company || "VBS", { size: 28, bold: true, align: "center" }], [`Day summary · ${dmy(todayISO())}`, { size: 24, bold: true, align: "center" }], [busOf(S.duty.busId)?.plate || "", { size: 20, align: "center" }], ["", { rule: true }], ...L.map(t => ["", { pair: [`Trip ${t.trip} · ${t.tickets} tk`, rs(t.amt)] }]), ["", { rule: true }], ["", { pair: ["Cash", rs(x.cash)] }], ["", { pair: ["UPI", rs(x.upi)] }], ["", { pair: ["TOTAL", rs(x.cash + x.upi)], size: 30, bold: true }], ["", { pair: ["Passengers", String(x.pax)] }]])); }
     else if (a === "csvday") saveFile(`tickets_${(busOf(S.duty.busId)?.plate || "bus").replace(/\W+/g, "")}_${dmy(todayISO()).replace(/\//g, "-")}.csv`, csv(ticketRows([...S.day])));
     else if (a === "csvoffice") { const { tickets } = officeData(); saveFile(`tickets_${dmy(S.office.date).replace(/\//g, "-")}.csv`, csv(ticketRows(tickets.filter(t => !S.office.bus || t.busId === S.office.bus)))); }
     else if (a === "printer") { S.view = "printer"; paint(); }
     else if (a === "btconnect") { try { PR.dev = null; await btConnect(true); toast("Printer connected"); } catch (er) { if (er?.name !== "NotFoundError") toast(er.message || "Couldn't connect"); } }
     else if (a === "testprint") printCanvas(draw([[S.M.settings.company || "VBS", { size: 30, bold: true, align: "center" }], ["Test print · சோதனை", { size: 24, align: "center", ta: true }], ["", { rule: true }], [new Date().toLocaleString("en-IN"), { size: 20, align: "center" }]]));
-    else if (a === "office") { if (S.mode === "alone" && !S.ownerOk) return pinDialog(async () => { S.view = "office"; await officeLoad(); paint(); }); S.view = "office"; await officeLoad(); paint(); }
+    else if (a === "office") { S.view = "office"; paint(); }
+    else if (a === "machine") { const on = !isMachine();
+      dialog(on ? `<h2>Make this a conductor machine?</h2><p class="sub">From now on this machine opens straight to the PIN pad, and asks for the PIN every time the app is opened. You will be signed out now.</p><p class="sub">To sign in as admin on it later, press and hold the word <b>Conductor</b> on the PIN pad for 5 seconds.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Yes, make it</button></div>`
+        : `<h2>Make this a normal phone again?</h2><p class="sub">It will show Conductor and Admin on the first screen, and keep a conductor signed in until End duty.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Yes, make it</button></div>`,
+        (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close();
+          try { on ? localStorage.setItem("vt-machine", "1") : localStorage.removeItem("vt-machine"); } catch {}
+          if (on) { try { await api("auth", { action: "logout" }); } catch {} try { sessionStorage.removeItem("vt-opened"); } catch {} location.reload(); return; }
+          toast("This is a normal phone again"); paint(); }; }); }
     else if (a === "install") { if (installEvt) { installEvt.prompt(); installEvt = null; } else toast("In Chrome: ⋮ menu › Add to Home screen (or Install app). It gets its own VBS Ticket icon.", 5000); }
-    else if (a === "switch") dialog(`<h2>Change how this phone works</h2><p class="sub">Now: ${esc(modeName())}. Tickets already on this phone stay here.</p><div class="choose"><button type="button" data-m2="linked"><b>Shared with the office</b><span>Sign in with your VBS Ticket login.</span></button><button type="button" data-m2="alone"><b>Use on its own</b><span>This phone only.</span></button></div><button type="button" class="btn" data-x>Cancel</button>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelectorAll("[data-m2]").forEach(x => x.onclick = async () => { close(); if (x.dataset.m2 === S.mode) return; if (S.duty) { S.duty = null; await kvSet("duty", null); } await kvSet("mode", x.dataset.m2); location.reload(); }); });
     else if (a === "rnew") newRouteDialog();
     else if (a === "rdel") deleteRouteDialog();
     else if (a === "rsample") { await saveRoute({ ...clone(SAMPLE_ROUTE), id: "r" + uid() }); toast("Sample route added. Check the km and fares."); paint(); }
@@ -1108,9 +1073,9 @@ document.addEventListener("click", async e => {
     else if (a === "rsave") { readRoute(); const r = S.office.edit, why = routeProblem(r); if (why) { $("reMsg").innerHTML = `<div class="msg bad">${esc(why)}</div>`; return; } delete r._new; r.stops = r.stops.map(s => ({ n: s.n.trim(), ta: (s.ta || "").trim(), pn: (s.pn || "").trim(), pt: (s.pt || "").trim(), km: num(s.km), ...(s.m ? { m: true } : {}) })); b.disabled = true; await saveRoute(clone(r)); S.office.base = routeNorm(r); S.office.savedAt = hm(new Date()); S.office.upMsg = ""; toast("Route saved"); paint(); }
     else if (a === "badd") { const v = $("newBus").value.trim().toUpperCase().replace(/\s+/g, " "); if (!v) return;
       if (S.M.buses.some(x => x.plate.replace(/\W/g, "") === v.replace(/\W/g, ""))) return toast("That bus is already in the list");
-      const id = "b" + uid(); if (S.mode === "linked") { await S.db.collection("buses").doc(id).set({ id, plate: v, status: "Active" }); toast("Bus added"); linkStatus(); } else { S.M.buses.push({ id, plate: v }); await saveMasters(); } paint(); }
+      const id = "b" + uid(); await S.db.collection("buses").doc(id).set({ id, plate: v, status: "Active" }); toast("Bus added"); linkStatus(); paint(); }
     else if (a === "cadd") { const v = $("newCd").value.trim(); if (!v) return; const id = "c" + uid();
-      if (S.mode === "linked") { await S.db.collection("conductors").doc(id).set({ id, name: v, phone: ($("newCdPh")?.value || "").trim(), status: "Active" }); toast("Conductor added"); } else { S.M.conductors.push({ id, name: v, phone: "" }); await saveMasters(); } paint(); }
+      await S.db.collection("conductors").doc(id).set({ id, name: v, phone: ($("newCdPh")?.value || "").trim(), status: "Active" }); toast("Conductor added"); paint(); }
     else if (a === "lkcheck") { S.office.link = null; paint(); await linkStatus(); }
     else if (a === "lkresendall") { b.disabled = true; let n = 0; for (const t of (S.M.trips || []).filter(t => t.status === "closed" && /^not sent/.test(t.sheet || ""))) { const r = await api("link", { op: "resend", id: t.id }); if (!/^not sent/.test(r.sheet || "")) n++; } toast(n ? `${n} sent` : "Still not sent. Check the link and the bus numbers.", 4000); paint(); }
     else if (a === "lkimport") dialog(`<h2>Move ticket data from Fleet Operations?</h2><p class="sub">Copies the ticket routes, fares, ticket settings and past trips kept in Fleet Operations, and its route buses and conductors, into VBS Ticket. Anything already here with the same record stays as it is, so it is safe to do twice.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Move the data</button></div>`,
@@ -1121,16 +1086,15 @@ document.addEventListener("click", async e => {
       (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async ev => { ev.target.disabled = true;
         try { const r = await api("link", { op: "purge" }); close(); toast(`${r.removed} ticket record${r.removed === 1 ? "" : "s"} removed from Fleet Operations`, 4000); }
         catch (er) { ev.target.disabled = false; d.querySelector("h2").insertAdjacentHTML("afterend", `<div class="msg bad">${esc(er.message)}</div>`); } }; });
-    else if (a === "uadd") { const name = $("nuName").value.trim(), login = $("nuLogin").value.trim(), role = $("nuRole").value, pw = $("nuPw").value, m = $("nuMsg");
-      if (!name || !login || !pw) { m.innerHTML = `<div class="msg bad">Enter the name, mobile number or user ID, and a starting password.</div>`; return; }
+    else if (a === "uadd") { const name = $("nuName").value.trim(), login = $("nuLogin").value.trim(), pw = $("nuPw").value, m = $("nuMsg");
+      if (!name || !login || !pw) { m.innerHTML = `<div class="msg bad">Enter the name, a user ID and a starting password.</div>`; return; }
       b.disabled = true;
       try { const r = await api("auth", { action: "idset", login, name, password: pw });
-        let conductorId = ""; if (role === "Conductor") { const c = S.M.conductors.find(c => c.name.trim().toLowerCase() === name.toLowerCase()); conductorId = c?.id || "c" + uid(); if (!c) await S.db.collection("conductors").doc(conductorId).set({ id: conductorId, name, phone: /^\d{10}$/.test(r.login) ? r.login : "", status: "Active" }); }
         const old = (S.M.users || []).find(u => u.accountId === r.id), id = old?.id || "u" + uid();
-        await S.db.collection("appUsers").doc(id).set({ ...(old || {}), id, name, login: r.login, role, status: "Active", accountId: r.id, ...(conductorId ? { conductorId } : {}) });
-        toast(`${name} can sign in with ${r.login}`, 4000); paint(); }
+        await S.db.collection("appUsers").doc(id).set({ ...(old || {}), id, name, login: r.login, role: "Admin", status: "Active", accountId: r.id });
+        toast(`${name} can sign in as admin with ${r.login}`, 4000); paint(); }
       catch (er) { b.disabled = false; m.innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }
-    else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("Use 4 digits"); await saveSettings({ pinHash: await sha("vbs-ticket:" + v) }); toast("PIN changed"); paint(); }
+    else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("The PIN is 4 digits"); b.disabled = true; try { await api("auth", { action: "conductorpinset", pin: v }); S.office.pinReady = true; toast("Conductor PIN saved. Give it to the conductors.", 4000); } catch (er) { toast(er.message, 4200); } paint(); }
   } catch (er) { console.error(er); toast(er?.message ? "Couldn't do that: " + er.message : "Something went wrong. Try again.", 4200); paint(); }
 });
 /* Reordering stops: the fixed fares (keyed by the pair of stop numbers) follow their stops. map[old] = new, -1 = removed. */
@@ -1199,12 +1163,11 @@ function returnRoute(src) {
 function deleteRouteDialog() {
   readRoute(); const r = routeOf(S.office.edit.id); if (!r) return;
   const nf = Object.values(r.fares || {}).filter(v => v !== "" && v != null).length;
-  const running = S.mode === "linked" ? (S.M.trips || []).filter(t => t.routeId === r.id && t.date === todayISO() && t.status !== "closed").length
-    : S.duty && S.duty.routeId === r.id && S.duty.date === todayISO() ? 1 : 0;
+  const running = (S.M.trips || []).filter(t => t.routeId === r.id && t.date === todayISO() && t.status !== "closed").length;
   dialog(`<h2>Delete ${esc(r.name)}?</h2>
-    <p class="sub" style="margin:0">This removes the route, its ${r.stops.length} stops and ${nf} fare${nf === 1 ? "" : "s"}${S.mode === "linked" ? " from every phone" : " from this phone"}. Tickets and trips already issued are kept.</p>
-    ${running ? `<div class="msg bad">${running === 1 ? "A trip is" : `${running} trips are`} running on this route today. ${S.mode === "linked" ? "Those conductors" : "This phone"} will go back to the start-duty screen and need another route.</div>` : ""}
-    <div class="msg">${S.mode === "linked" ? "An admin can bring it back from “Recently deleted” for 30 days." : "This cannot be undone."} To keep a copy, tap Download Excel first.</div>
+    <p class="sub" style="margin:0">This removes the route, its ${r.stops.length} stops and ${nf} fare${nf === 1 ? "" : "s"} from every phone. Tickets and trips already issued are kept.</p>
+    ${running ? `<div class="msg bad">${running === 1 ? "A trip is" : `${running} trips are`} running on this route today. Those conductors will go back to the start-duty screen and need another route.</div>` : ""}
+    <div class="msg">An admin can bring it back from “Recently deleted” for 30 days. To keep a copy, tap Download Excel first.</div>
     <div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Delete route</button></div>`,
     (d, close) => { d.querySelector("[data-x]").onclick = close;
       d.querySelector("[data-ok]").onclick = async ev => { ev.target.disabled = true;
@@ -1248,14 +1211,6 @@ function routeProblem(r) {
 document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target;
   try {
-    if (f.id === "setupF") {
-      const pin = $("suPin").value.trim(); if (!/^\d{4}$/.test(pin)) return toast("The PIN is 4 digits");
-      S.M.settings = { company: $("suCo").value.trim(), owner: "Owner", pinHash: await sha("vbs-ticket:" + pin) };
-      S.M.buses = [{ id: "b" + uid(), plate: $("suBus").value.trim().toUpperCase() }];
-      S.M.conductors = $("suCd").value.split("\n").map(x => x.trim()).filter(Boolean).map(name => ({ id: "c" + uid(), name, phone: "" }));
-      S.M.routes = [$("suRt").value === "sample" ? { ...clone(SAMPLE_ROUTE), id: "r" + uid() } : { id: "r" + uid(), name: "My route", stops: [{ n: "Start", ta: "", km: 0 }, { n: "End", ta: "", km: 10 }], lug: 10, halfPct: 50, stuFare: 0, fares: {} }];
-      await saveMasters(); S.ownerOk = true; if ($("suRt").value !== "sample") { S.view = "office"; S.office.tab = "routes"; openRoute(clone(S.M.routes[0])); } paint(); return;
-    }
     if (f.id === "dutyF") {
       const cd = $("duCd").value, c = cdOf(cd);
       await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c ? c.id : "", conductorName: c ? c.name : who(), from: $("duFrom").value, trip: $("duTrip").value });
@@ -1268,26 +1223,16 @@ document.addEventListener("submit", async e => {
 document.addEventListener("change", async e => {
   const t = e.target;
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
-  if (t.dataset?.urole) { const u = (S.M.users || []).find(x => x.id === t.dataset.urole); if (!u) return;
-    if (u.accountId === S.me.id && t.value !== "Admin") { t.value = u.role; return toast("You can't take Admin away from your own login"); }
-    await S.db.collection("appUsers").doc(u.id).update({ role: t.value }); toast(`${u.name} is now ${t.value}`); return; }
-  if (t.id === "ofDate") { S.office.date = t.value || todayISO(); await officeLoad(); paint(); }
+  if (t.id === "ofDate") { S.office.date = t.value || todayISO(); paint(); }
   else if (t.id === "ofBus") { S.office.bus = t.value; paint(); }
   else if (t.id === "prTrip") { S._printTrip = t.checked; kvSet("printTrip", t.checked); }
   else if (t.id === "duRt" || t.id === "duBus") { S._lastDuty = { ...(S._lastDuty || {}), busId: $("duBus").value, routeId: $("duRt").value }; S._nextTrip = await nextTripFor($("duBus").value); paint(); }
   else if (t.dataset.fare) t.classList.toggle("fov", t.value.trim() !== "");
 });
-async function nextTripFor(busId) { const L = (await kvGet("trips-" + todayISO() + "-" + busId, [])) || []; const linked = S.mode === "linked" ? (S.M.trips || []).filter(x => x.busId === busId && x.date === todayISO()) : []; return Math.max(0, ...L.map(x => x.trip), ...linked.map(x => x.trip)) + 1; }
-async function officeLoad() {
-  if (S.mode !== "alone") return;
-  S._officeTickets = await IDB.byDate(S.office.date).catch(() => []);
-  S._officeTrips = [];
-  for (const b of S.M.buses) { const L = await kvGet("trips-" + S.office.date + "-" + b.id, []); if (L) S._officeTrips.push(...L); }
-}
+async function nextTripFor(busId) { const L = (await kvGet("trips-" + todayISO() + "-" + busId, [])) || []; const linked = (S.M.trips || []).filter(x => x.busId === busId && x.date === todayISO()); return Math.max(0, ...L.map(x => x.trip), ...linked.map(x => x.trip)) + 1; }
 
 /* ================= start ================= */
 async function boot() {
-  S.mode = await kvGet("mode", "") || "";
   S.machine = await kvGet("machine", null);
   if (!S.machine) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; S.machine = { id: [...crypto.getRandomValues(new Uint8Array(4))].map(x => A[x % A.length]).join(""), seq: 0 }; await kvSet("machine", S.machine); }
   S.ta = !!(await kvGet("ta", false)); S._printHow = await kvGet("printHow", "bt"); S._printTrip = await kvGet("printTrip", true); S._lastDuty = await kvGet("lastDuty", null);
@@ -1295,12 +1240,9 @@ async function boot() {
   if (S.duty && S.duty.date !== todayISO()) { S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, conductorId: S.duty.conductorId, dir: 1 }; S.duty = null; await kvSet("duty", null); }
   if (location.hash === "#office") S.view = "office";
   paint();
-  if (!S.mode) return;
-  if (S.mode === "linked") { try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; } }
-  else await startAlone();
+  try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips(); S._nextTrip = await nextTripFor(S._lastDuty?.busId || "");
-  if (S.view === "office") await officeLoad();
   paint(); flush();
   if (IDB.memOnly()) toast("This browser can't keep tickets on the phone. Use Chrome, not a private window.", 6000);
 }

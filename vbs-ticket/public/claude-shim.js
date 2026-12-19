@@ -29,23 +29,27 @@ html.fo-boot.fo-login body::before{content:none}`;
     return j;
   }
 
-  /* ---------- sign-in ---------- */
+  /* ---------- sign-in ----------
+     A conductor machine (set up once by an admin from the menu) opens straight to the PIN pad and asks for the PIN each
+     time the app is opened. Within one opening (switching apps, the app reloading itself) it stays open. */
+  const MACHINE_KEY = "vt-machine", OPEN_KEY = "vt-opened";
+  const isMachine = () => { try { return localStorage.getItem(MACHINE_KEY) === "1"; } catch { return false; } };
+  const markOpened = () => { try { sessionStorage.setItem(OPEN_KEY, "1"); } catch {} };
+  const wasOpened = () => { try { return sessionStorage.getItem(OPEN_KEY) === "1"; } catch { return false; } };
   let me = null;
   const ready = (async () => {
     await null; // let the rest of this file set up first
-    const pc = pinCfg();
+    // A conductor machine just opened: the PIN first, every time.
+    if (isMachine() && !wasOpened()) { try { await api("auth", { action: "logout" }); } catch {} saveMe(null); showLogin(); return new Promise(() => {}); }
     try { me = (await api("auth")).user; saveMe(me); }
     catch (e) {
-      if (e.status === 401) { saveMe(null); pc ? showPin(pc, { signedOut: true }) : showLogin(); return new Promise(() => {}); }
+      if (e.status === 401) { saveMe(null); showLogin(); return new Promise(() => {}); }
       // No signal: a phone that keeps an offline copy (truck drivers) opens with the last login and records.
       const c = cachedMe();
-      if (!e.status && c && await snapHas(c.id)) { me = { ...c, offline: true }; markUnlocked(); return me; }
+      if (!e.status && c && await snapHas(c.id)) { me = { ...c, offline: true }; return me; }
       if (!e.status) { showOffline(); return new Promise(() => {}); }
       throw e;
     }
-    if (pc && pc.uid !== me.id) savePin(null);
-    else if (pc && needsUnlock()) { await new Promise(res => showPin(pc, { onOk: res })); document.documentElement.classList.remove("fo-login"); }
-    markUnlocked();
     return me;
   })();
 
@@ -54,7 +58,7 @@ html.fo-boot.fo-login body::before{content:none}`;
      The copy is removed at sign-out. Opening without signal (the last login and its copy) is only for truck drivers
      (read scope "driver"), whose records are small and needed on the road. */
   const ME_KEY = "fo-me";
-  function saveMe(m) { try { m ? localStorage.setItem(ME_KEY, JSON.stringify({ id: m.id, name: m.name, email: m.email, login: m.login || "", isOwner: !!m.isOwner, member: !!m.member, admin: !!m.admin })) : localStorage.removeItem(ME_KEY); } catch {} }
+  function saveMe(m) { try { m ? localStorage.setItem(ME_KEY, JSON.stringify({ id: m.id, name: m.name, email: m.email, login: m.login || "", isOwner: !!m.isOwner, member: !!m.member, admin: !!m.admin, conductor: !!m.conductor })) : localStorage.removeItem(ME_KEY); } catch {} }
   function cachedMe() { try { return JSON.parse(localStorage.getItem(ME_KEY) || "null"); } catch { return null; } }
   function idb() {
     return new Promise((res, rej) => { try { const r = indexedDB.open("fo-cache", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
@@ -92,27 +96,7 @@ html.fo-boot.fo-login body::before{content:none}`;
     document.body ? go() : document.addEventListener("DOMContentLoaded", go);
   }
 
-  /* ---------- quick PIN for phones ----------
-     After the first email sign-in on a phone, the user can set a 4-digit PIN. The phone keeps a random device key;
-     the server keeps only hashes. The app then asks for the PIN when it is opened, after 5 minutes in the background,
-     and after signing out. 5 wrong PINs cancel it. */
-  const PIN_KEY = "fo-pin", UNLOCK_KEY = "fo-unlocked", LOCK_AFTER_MS = 5 * 60 * 1000;
-  const isPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
-  function pinCfg() { try { const c = JSON.parse(localStorage.getItem(PIN_KEY) || "null"); return c && c.device && c.secret ? c : null; } catch { return null; } }
-  function savePin(c) { try { c ? localStorage.setItem(PIN_KEY, JSON.stringify(c)) : localStorage.removeItem(PIN_KEY); } catch {} }
-  function markUnlocked() { try { sessionStorage.setItem(UNLOCK_KEY, String(Date.now())); } catch {} }
-  function needsUnlock() { let t = 0; try { t = +sessionStorage.getItem(UNLOCK_KEY) || 0; } catch {} return !t || Date.now() - t > LOCK_AFTER_MS; }
-  let hiddenAt = 0;
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { hiddenAt = Date.now(); if (me && !document.getElementById("foPin")) markUnlocked(); return; }
-    const pc = pinCfg();
-    if (me && pc && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER_MS && !document.getElementById("foPin")) {
-      document.documentElement.classList.add("fo-boot", "fo-login");
-      showPin(pc, { onOk: () => { document.documentElement.classList.remove("fo-boot", "fo-login"); markUnlocked(); } });
-    }
-  });
-  setInterval(() => { if (me && !document.hidden && !document.getElementById("foPin")) markUnlocked(); }, 30000);
-
+  /* ---------- the conductor PIN pad ---------- */
   const PIN_CSS = `#foPin{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0a1f16;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif;color:#18212b}
 #foPin .card{background:#fff;width:min(360px,100%);border-radius:14px;padding:24px 20px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
 #foPin h1{margin:0;font:700 26px/1.1 "Barlow Condensed",system-ui,sans-serif;text-align:center}#foPin p{margin:0;color:#5c6977;font-size:14px;text-align:center}
@@ -155,190 +139,88 @@ html.fo-boot.fo-login body::before{content:none}`;
     document.body ? add() : document.addEventListener("DOMContentLoaded", add);
     return ui;
   }
-  // Enter the PIN to sign in (signed out) or to unlock (still signed in).
-  function showPin(cfg, { signedOut = false, onOk } = {}) {
-    document.documentElement.classList.add("fo-login");
-    const first = String(cfg.name || "").trim().split(/\s+/)[0];
-    const toEmail = forget => () => { if (forget) savePin(null); document.getElementById("foPin")?.remove(); showLogin(); };
-    pinPad({
-      title: first ? `Welcome back, ${first}` : "Welcome back", sub: "Enter your 4-digit PIN",
-      links: [["Forgot PIN?", () => pinForgot(cfg, toEmail)], ["Use email and password", toEmail(false)]],
-      onDone: async (pin, ui) => {
-        try {
-          await api("auth", { action: "pinlogin", device: cfg.device, secret: cfg.secret, pin });
-          markUnlocked();
-          if (signedOut || !onOk) { location.reload(); return; }
-          ui.close(); onOk();
-        } catch (e) {
-          ui.clear();
-          if (e.code === "pin_gone" || /Too many|isn't set up/.test(e.message)) { savePin(null); ui.err(e.message); setTimeout(toEmail(false), 1800); }
-          else ui.err(e.message || "Couldn't check the PIN. Check your connection.");
-        }
-      }
-    });
-  }
-  // "Forgot PIN?": a code goes to the person's email; with it they choose a new PIN. No password needed.
-  async function pinForgot(cfg, toEmail) {
-    const ask = () => api("auth", { action: "pinforgot", device: cfg.device, secret: cfg.secret });
-    let masked = "", note = "";
-    try { masked = (await ask()).email; }
-    catch (e) {
-      if (e.code === "pin_gone") { savePin(null); return toEmail(false)(); }
-      if (e.code === "too_soon") note = e.message; else { alertBox(e.message); return toEmail(true)(); }
-    }
-    const codeUi = pinPad({
-      len: 6, title: "Enter the code", sub: masked ? `We sent a 6-digit code to ${masked}. Check your inbox and spam folder.` : "Enter the 6-digit code we emailed you.",
-      links: [["Send a new code", async () => { try { const r = await ask(); codeUi.err(""); codeUi.setSub(`New code sent to ${r.email}.`); } catch (e) { codeUi.err(e.message); } }], ["Use email and password", toEmail(false)]],
-      onDone: async (code, ui) => {
-        let key;
-        try { key = (await api("auth", { action: "pinverify", device: cfg.device, secret: cfg.secret, code })).key; }
-        catch (e) { ui.clear(); ui.err(e.message); return; }
-        let first = "";
-        pinPad({
-          title: "Choose a new PIN", sub: "Choose 4 digits to open the app on this phone",
-          links: [["Cancel", toEmail(false)]],
-          onDone: async (pin, ui2) => {
-            if (!first) {
-              if (/^(\d)\1{3}$/.test(pin) || ["1234", "2345", "3456", "4567", "5678", "6789", "4321", "9876", "0123"].includes(pin)) { ui2.clear(); ui2.err("That PIN is too easy to guess. Avoid 1234 or the same digit four times."); return; }
-              first = pin; ui2.clear(); ui2.setSub("Enter the same 4 digits again"); return;
-            }
-            if (pin !== first) { first = ""; ui2.clear(); ui2.setSub("Choose 4 digits to open the app on this phone"); ui2.err("The PINs didn't match. Try again."); return; }
-            try { await api("auth", { action: "pinreset", device: cfg.device, secret: cfg.secret, key, pin }); markUnlocked(); location.reload(); }
-            catch (e) { first = ""; ui2.clear(); ui2.err(e.message); if (e.code === "code_expired" || e.code === "pin_gone") setTimeout(toEmail(false), 2000); }
-          }
-        });
-      }
-    });
-    if (note) codeUi.err(note);
-  }
-  // Choose a new PIN (twice). Used after the first email sign-in on a phone, and from the side menu.
-  function pinSetup({ after, skip }) {
-    let first = "";
-    const old = pinCfg();
-    pinPad({
-      title: old ? "Change your PIN" : "Set up a quick PIN", sub: "Choose 4 digits to open the app on this phone",
-      links: [[skip ? "Skip for now" : "Cancel", () => { document.getElementById("foPin")?.remove(); (skip || after)(false); }]],
-      onDone: async (pin, ui) => {
-        if (!first) {
-          if (/^(\d)\1{3}$/.test(pin) || ["1234", "2345", "3456", "4567", "5678", "6789", "4321", "9876", "0123"].includes(pin)) { ui.clear(); ui.err("That PIN is too easy to guess. Avoid 1234 or the same digit four times."); return; }
-          first = pin; ui.clear(); ui.setSub("Enter the same 4 digits again"); return;
-        }
-        if (pin !== first) { first = ""; ui.clear(); ui.setSub("Choose 4 digits to open the app on this phone"); ui.err("The PINs didn't match. Try again."); return; }
-        try {
-          const r = await api("auth", { action: "pinset", pin, device: old?.device || "" });
-          savePin({ device: r.device, secret: r.secret, uid: r.user.id, name: r.user.name, email: r.user.email });
-          markUnlocked(); ui.close(); after(true);
-        } catch (e) { first = ""; ui.clear(); ui.setSub("Choose 4 digits to open the app on this phone"); ui.err(e.message); }
-      }
-    });
-  }
-
+  // The start screen: Conductor (the one PIN the admin set for all conductors) or Admin (user ID and password). The very
+  // first time, the admin is set up with the user ID written in Vercel's OWNER_EMAILS setting.
   function showLogin() {
     document.documentElement.classList.add("fo-login");
-    const go = () => {
+    const go = async () => {
+      let st = { adminReady: true, pinReady: true }; try { st = await api("auth", { action: "status" }); } catch {}
       const css = `#foLogin{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0a1f16;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif}
-#foLogin form{background:#fff;color:#18212b;width:min(380px,100%);border-radius:12px;padding:26px 24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#foLogin form,#foLogin .card{background:#fff;color:#18212b;width:min(380px,100%);border-radius:12px;padding:26px 24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
 #foLogin h1{margin:0;font:700 28px "Barlow Condensed",system-ui,sans-serif}#foLogin p{margin:0;color:#5c6977;font-size:14px}
 #foLogin label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}#foLogin input{font:inherit;padding:10px 12px;border:1px solid #d9dfe5;border-radius:8px}
 #foLogin button{font:inherit;font-weight:600;padding:11px;border-radius:8px;border:0;background:#3b7d1e;color:#fff;cursor:pointer}#foLogin .lnk{background:none;color:#3b7d1e;padding:4px;font-weight:600}
 #foLogin .err{color:#b42318;font-size:13px;min-height:1em}
 #foLogin .pw{position:relative;display:flex}#foLogin .pw input{flex:1;padding-right:64px;min-width:0}
 #foLogin .pw .show{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;color:#3b7d1e;padding:6px 8px;font-size:13px}
-#foLogin .fgt{align-self:flex-end;margin-top:-6px;font-size:13px!important;padding:2px 0!important}#foLogin .ok{color:#2e7d4f;font-size:14px;background:#e4f3ea;border-radius:8px;padding:10px 12px}
+#foLogin .way{display:flex;align-items:center;gap:14px;text-align:left;background:#f3f6f2;color:#18212b;border:1px solid #d9dfe5;border-radius:12px;padding:16px}
+#foLogin .way b{display:block;font-size:19px}#foLogin .way span{display:block;font-weight:500;font-size:13px;color:#5c6977}#foLogin .way i{font-style:normal;font-size:26px;width:34px;text-align:center}
 #foLogin label.keep{flex-direction:row;align-items:center;gap:10px;font-weight:500;font-size:14px;cursor:pointer}#foLogin label.keep input{width:20px;height:20px;margin:0;accent-color:#3b7d1e}`;
       const wrap = document.createElement("div"); wrap.id = "foLogin";
-      wrap.innerHTML = `<style>${css}</style><form novalidate><h1>VBS Ticket</h1><p id="foSub">Sign in to VBS Ticket</p>
-        <label id="foNameL" hidden>Your name<input id="foName" autocomplete="name" maxlength="80"></label>
-        <label id="foEmailL">Email<input id="foEmail" type="email" autocomplete="username" required></label>
-        <label id="foMobL" hidden>Mobile number or user ID · மொபைல் எண் / பயனர் ID<input id="foMob" type="text" autocomplete="username" autocapitalize="characters" maxlength="20" placeholder="e.g. 9876543210 or CONMANI01"></label>
-        <label id="foMpinL" hidden>Password · கடவுச்சொல்<span class="pw"><input id="foMpin" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64"><button type="button" class="show" id="foMShow" aria-label="Show password">Show</button></span></label>
-        <label id="foPwL">Password<span class="pw"><input id="foPw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required minlength="8"><button type="button" class="show" id="foShow" aria-label="Show password">Show</button></span></label>
-        <button type="button" class="lnk fgt" id="foForgot">Forgot password?</button>
-        <label id="foCodeL" hidden>6-digit code from your email<input id="foCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" style="letter-spacing:6px;font-size:20px;text-align:center"></label>
-        <label id="foNewL" hidden>New password (8 characters or more)<input id="foNew" type="password" autocomplete="new-password" autocapitalize="off"></label>
-        <label id="foNew2L" hidden>Enter the new password again<input id="foNew2" type="password" autocomplete="new-password" autocapitalize="off"></label>
-        <label class="keep" id="foKeepL"><input type="checkbox" id="foKeep" checked>Keep me signed in on this device</label>
-        <div class="ok" id="foOk" role="status" hidden></div>
-        <div class="err" id="foErr" role="alert"></div><button type="submit" id="foGo">Sign in</button>
-        <button type="button" class="lnk" id="foResend" hidden>Send a new code</button>
-        <button type="button" class="lnk" id="foSwap">New here? Create an account</button>
-        <button type="button" class="lnk" id="foMobSw">Driver or conductor? Sign in with mobile number or user ID</button></form>`;
+      wrap.innerHTML = `<style>${css}</style>
+        <div class="card" id="foStart"><h1>VBS Ticket</h1><p>Choose how you are using the ticket machine.</p>
+          <button type="button" class="way" id="foCond"><i aria-hidden="true">🎫</i><span><b>Conductor · நடத்துநர்</b>Enter the PIN and start duty</span></button>
+          <button type="button" class="way" id="foAdm"><i aria-hidden="true">🔒</i><span><b>Admin</b>User ID and password</span></button></div>
+        <form novalidate id="foAdmF" hidden><h1 id="foT">Admin sign-in</h1><p id="foSub">Enter your user ID and password.</p>
+          <label>User ID<input id="foId" type="text" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80"></label>
+          <label id="foNameL" hidden>Your name<input id="foName" autocomplete="name" maxlength="80"></label>
+          <label>Password<span class="pw"><input id="foPw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64"><button type="button" class="show" id="foShow" aria-label="Show password">Show</button></span></label>
+          <label id="foPw2L" hidden>Enter the password again<input id="foPw2" type="password" autocomplete="new-password" autocapitalize="off" maxlength="64"></label>
+          <label class="keep" id="foKeepL"><input type="checkbox" id="foKeep" checked>Keep me signed in on this device</label>
+          <div class="err" id="foErr" role="alert"></div><button type="submit" id="foGo">Sign in</button>
+          <button type="button" class="lnk" id="foSetup"${st.adminReady ? " hidden" : ""}>First time? Set up the admin</button>
+          <p id="foHelp" style="font-size:13px">Forgot your password? Another admin can set a new one in Office › Settings › Admins.</p>
+          <button type="button" class="lnk" id="foBack">Back</button></form>`;
       document.body.appendChild(wrap);
-      let signup = false, mode = "login";
       const $ = id => document.getElementById(id);
-      const LS = "fo-login-email";
-      try { const em = localStorage.getItem(LS); if (em) $("foEmail").value = em; } catch {}
-      $("foEmail").setAttribute("autocapitalize", "off");
-      $("foShow").onclick = () => { const on = $("foPw").type === "password"; $("foPw").type = on ? "text" : "password"; $("foShow").textContent = on ? "Hide" : "Show"; $("foShow").setAttribute("aria-label", on ? "Hide password" : "Show password"); $("foPw").focus(); };
-      // Modes on one card: sign in, create an account, forgot password (email), and reset with the emailed code.
-      const setMode = m => {
-        mode = m; signup = m === "signup";
-        const show = (id, on) => $(id).hidden = !on, mob = m === "mobile";
-        show("foEmailL", !mob); show("foMobL", mob); show("foMpinL", mob); show("foSwap", !mob); $("foMobSw").textContent = mob ? "Sign in with email instead" : "Driver or conductor? Sign in with mobile number or user ID"; show("foMobSw", m === "login" || mob);
-        try { localStorage.setItem("fo-login-mode", mob ? "mobile" : "email"); } catch {}
-        show("foNameL", m === "signup"); show("foPwL", m === "login" || m === "signup"); show("foKeepL", m !== "forgot" && !mob);
-        show("foForgot", m === "login"); show("foCodeL", m === "code"); show("foNewL", m === "code"); show("foNew2L", m === "code"); show("foResend", m === "code");
-        $("foEmail").readOnly = m === "code";
-        $("foGo").textContent = { signup: "Create account", forgot: "Send code", code: "Reset password", mobile: "Sign in · உள்நுழை" }[m] || "Sign in";
-        $("foSwap").textContent = m === "login" ? "New here? Create an account" : "Back to sign in";
-        $("foSub").textContent = { mobile: "Enter your mobile number or user ID and your password", signup: "Create your login. An admin then gives you access.", forgot: "Enter your email and we'll send you a 6-digit code.", code: `We sent a 6-digit code to ${$("foEmail").value.trim()}. Check your inbox and spam folder.` }[m] || "Sign in to VBS Ticket";
-        $("foPw").autocomplete = m === "signup" ? "new-password" : "current-password"; $("foErr").textContent = ""; $("foOk").hidden = true; $("foGo").hidden = false;
+      let setup = false;
+      const show = which => { $("foStart").hidden = which !== "start"; $("foAdmF").hidden = which !== "admin"; wrap.hidden = which === "pin"; };
+      const setSetup = on => {
+        setup = on; $("foNameL").hidden = !on; $("foPw2L").hidden = !on; $("foKeepL").hidden = on; $("foSetup").hidden = on || st.adminReady; $("foHelp").hidden = on;
+        $("foT").textContent = on ? "Set up the admin" : "Admin sign-in";
+        $("foSub").textContent = on ? "Use the user ID written in Vercel's OWNER_EMAILS setting, and choose a password of 8 characters or more." : "Enter your user ID and password.";
+        $("foGo").textContent = on ? "Set up and sign in" : "Sign in"; $("foPw").autocomplete = on ? "new-password" : "current-password"; $("foErr").textContent = "";
       };
-      $("foSwap").onclick = () => setMode(mode === "login" ? "signup" : "login");
-      $("foMobSw").onclick = () => { setMode(mode === "mobile" ? "login" : "mobile"); setTimeout(() => (mode === "mobile" ? ($("foMob").value ? $("foMpin") : $("foMob")) : $("foEmail")).focus(), 30); };
-      try { const mb = localStorage.getItem("fo-login-id"); if (mb) $("foMob").value = mb; } catch {}
-      $("foMShow").onclick = () => { const on = $("foMpin").type === "password"; $("foMpin").type = on ? "text" : "password"; $("foMShow").textContent = on ? "Hide" : "Show"; $("foMpin").focus(); };
-      $("foForgot").onclick = () => { setMode("forgot"); $("foEmail").focus(); };
-      const sendCode = async () => {
-        await api("auth", { action: "forgot", email: $("foEmail").value.trim() });
-        setMode("code"); setTimeout(() => $("foCode").focus(), 30);
+      try { const id = localStorage.getItem("fo-admin-id"); if (id) $("foId").value = id; } catch {}
+      $("foShow").onclick = () => { const on = $("foPw").type === "password"; $("foPw").type = on ? "text" : "password"; $("foShow").textContent = on ? "Hide" : "Show"; $("foPw").focus(); };
+      $("foAdm").onclick = () => { show("admin"); setSetup(!st.adminReady); setTimeout(() => ($("foId").value ? $("foPw") : $("foId")).focus(), 30); };
+      $("foSetup").onclick = () => { setSetup(true); $("foId").focus(); };
+      $("foBack").onclick = () => { if (setup && st.adminReady) return setSetup(false); if (isMachine()) return openPin(); show("start"); };
+      const openPin = () => {
+        show("pin");
+        const back = () => { document.getElementById("foPin")?.remove(); show(isMachine() ? "admin" : "start"); };
+        const ui = pinPad({ title: "Conductor · நடத்துநர்", sub: st.pinReady ? "Enter the conductor PIN" : "The admin hasn't set the conductor PIN yet.", links: isMachine() ? [] : [["Back", back]],
+          onDone: async (pin, ui) => {
+            try { await api("auth", { action: "conductorpin", pin }); markOpened(); location.reload(); }
+            catch (er) { ui.clear(); ui.err(er.message); }
+          } });
+        // Conductor machine: the admin holds the title for 5 seconds to sign in as admin. Conductors aren't told.
+        if (isMachine()) {
+          const h = document.querySelector("#foPin h1"); let t = 0;
+          const stop = () => clearTimeout(t);
+          h.style.userSelect = "none"; h.style.webkitUserSelect = "none";
+          h.addEventListener("pointerdown", () => { stop(); t = setTimeout(() => { document.getElementById("foPin")?.remove(); show("admin"); setSetup(false); $("foId").focus(); }, 5000); });
+          ["pointerup", "pointerleave", "pointercancel"].forEach(ev => h.addEventListener(ev, stop));
+          h.addEventListener("contextmenu", e => e.preventDefault());
+        }
       };
-      $("foResend").onclick = async () => { $("foErr").textContent = ""; try { await sendCode(); $("foOk").textContent = "A new code is on its way."; $("foOk").hidden = false; } catch (er) { $("foErr").textContent = er.message; } };
+      $("foCond").onclick = openPin;
       wrap.querySelector("form").onsubmit = async e => {
         e.preventDefault(); $("foErr").textContent = ""; $("foGo").disabled = true;
-        const keep = $("foKeep").checked, email = $("foEmail").value.trim();
-        if (mode === "mobile") {
-          try {
-            const raw = $("foMob").value.trim(), login = /^[\d\s+-]+$/.test(raw) ? raw.replace(/\D/g, "").slice(-10) : raw.toUpperCase(), password = $("foMpin").value;
-            if (!login) throw new Error("Enter your mobile number or user ID.");
-            if (!password) throw new Error("Enter your password.");
-            await api("auth", { action: "idlogin", login, password });
-            try { localStorage.setItem("fo-login-id", login); } catch {}
-            savePin(null); markUnlocked(); location.reload();
-          } catch (er) { $("foErr").textContent = er.message; $("foMpin").value = ""; } finally { if ($("foGo")) $("foGo").disabled = false; }
-          return;
-        }
-        if (mode === "forgot") {
-          try { await sendCode(); } catch (er) { $("foErr").textContent = er.message; } finally { $("foGo").disabled = false; }
-          return;
-        }
-        if (mode === "code") {
-          try {
-            const code = $("foCode").value.trim(), a = $("foNew").value, b = $("foNew2").value;
-            if (!/^\d{6}$/.test(code)) throw new Error("Enter the 6-digit code from the email.");
-            if (a.length < 8) throw new Error("Use a new password of at least 8 characters.");
-            if (a !== b) throw new Error("The two passwords don't match.");
-            await api("auth", { action: "resetcode", email, code, password: a, remember: keep });
-            try { keep ? localStorage.setItem(LS, email) : localStorage.removeItem(LS); } catch {}
-            savePin(null); markUnlocked();
-            if (isPhone()) { wrap.remove(); pinSetup({ after: () => location.reload(), skip: () => location.reload() }); return; }
-            location.reload();
-          } catch (er) { $("foErr").textContent = er.message; } finally { if ($("foGo")) $("foGo").disabled = false; }
-          return;
-        }
+        const login = $("foId").value.trim(), password = $("foPw").value;
         try {
-          await api("auth", { action: signup ? "signup" : "login", name: $("foName").value, email, password: $("foPw").value, remember: keep });
-          try { keep ? localStorage.setItem(LS, email) : localStorage.removeItem(LS); } catch {}
-          markUnlocked();
-          const pc = pinCfg();
-          if (isPhone() && !signup && !(pc && pc.email === email.toLowerCase())) { wrap.remove(); pinSetup({ after: () => location.reload(), skip: () => location.reload() }); return; }
-          location.reload();
-        }
-        catch (er) { $("foErr").textContent = er.message; } finally { if ($("foGo")) $("foGo").disabled = false; }
+          if (!login) throw new Error("Enter your user ID.");
+          if (!password) throw new Error("Enter your password.");
+          if (setup) {
+            if (password !== $("foPw2").value) throw new Error("The two passwords don't match.");
+            await api("auth", { action: "adminsetup", login, name: $("foName").value, password });
+          } else await api("auth", { action: "adminlogin", login, password, remember: $("foKeep").checked });
+          try { localStorage.setItem("fo-admin-id", login); } catch {}
+          markOpened(); location.reload();
+        } catch (er) { $("foErr").textContent = er.message; $("foPw").value = ""; } finally { if ($("foGo")) $("foGo").disabled = false; }
       };
-      let startMob = false; try { startMob = localStorage.getItem("fo-login-mode") === "mobile"; } catch {}
-      if (startMob) setMode("mobile");
-      setTimeout(() => (startMob ? ($("foMob").value ? $("foMpin") : $("foMob")) : $("foEmail").value ? $("foPw") : $("foEmail")).focus(), 50);
+      if (isMachine()) { openPin(); return; } // straight to the PIN pad; the start card stays hidden
+      setTimeout(() => $("foCond").focus(), 50);
     };
     document.body ? go() : document.addEventListener("DOMContentLoaded", go);
   }
@@ -348,51 +230,22 @@ html.fo-boot.fo-login body::before{content:none}`;
     const who = document.getElementById("who"); if (!who || document.getElementById("foAcct")) return;
     const box = document.createElement("div"); box.id = "foAcct"; box.style.cssText = "display:flex;gap:10px;margin:4px 0 6px;font-size:12px";
     const btn = (t, f) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.style.cssText = "background:none;border:0;padding:0;color:inherit;opacity:.8;text-decoration:underline;cursor:pointer;font:inherit"; b.onclick = f; box.appendChild(b); };
-    if (me.login) { btn("Change password", () => newIdPassword(false)); powerButtons(); who.after(box); return; }
-    btn("Change password", changePassword);
-    if (isPhone() || pinCfg()) btn(pinCfg() ? "Change PIN" : "Set up PIN", () => pinSetup({ after: ok => { if (ok) { alertBox("PIN saved. Use it to open the app on this phone."); } refreshAcct(); } }));
-    if (pinCfg()) btn("Remove PIN", async () => { const c = pinCfg(); try { await api("auth", { action: "pinoff", device: c.device }); } catch {} savePin(null); alertBox("PIN removed from this phone."); refreshAcct(); });
-    if (me.admin) btn("Reset a password", () => dialog(`<b style="font-size:16px">Reset someone's password</b><p style="margin:0;color:var(--muted,#5c6977)">Give them this temporary password; they can change it after signing in.</p>${fld("foRe", "Their email", "email")}${fld("foRp", "Temporary password (8 characters or more)", "text")}`,
-      async d => { await api("auth", { action: "reset", email: d.querySelector("#foRe").value, password: d.querySelector("#foRp").value }); alertBox("Password reset."); }));
+    if (!me.conductor) btn("Change password", () => newPassword(false));
     if (me.admin) btn("Recently deleted", recycleBin);
     who.after(box);
     powerButtons();
   }
-  // Signed in with a temporary password: choose a new one before using the app.
-  function forceNewPassword() {
-    const d = document.createElement("div"); d.id = "foMust";
-    d.style.cssText = "position:fixed;inset:0;z-index:9999;background:#0a1f16;display:grid;place-items:center;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif";
-    const inp = id => `<input id="${id}" type="password" autocomplete="new-password" autocapitalize="off" style="font:inherit;padding:10px 12px;border:1px solid #d9dfe5;border-radius:8px">`;
-    d.innerHTML = `<form style="background:#fff;color:#18212b;width:min(380px,100%);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px">
-      <b style="font:700 26px/1.1 'Barlow Condensed',system-ui,sans-serif">Choose a new password</b>
-      <span style="color:#5c6977;font-size:14px">You signed in with a temporary password. Set your own to continue.</span>
-      <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600">New password (8 characters or more)${inp("foN1")}</label>
-      <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600">Enter it again${inp("foN2")}</label>
-      <div data-err style="color:#b42318;font-size:13px;min-height:1em"></div>
-      <button style="font:inherit;font-weight:600;padding:11px;border-radius:8px;border:0;background:#3b7d1e;color:#fff">Save and continue</button></form>`;
-    document.body.appendChild(d);
-    const err = d.querySelector("[data-err]");
-    d.querySelector("form").onsubmit = async e => {
-      e.preventDefault(); err.textContent = "";
-      const a = d.querySelector("#foN1").value, b = d.querySelector("#foN2").value;
-      if (a.length < 8) return err.textContent = "Use at least 8 characters.";
-      if (a !== b) return err.textContent = "The two passwords don't match.";
-      try { await api("auth", { action: "password", next: a, device: pinCfg()?.device || "" }); me.mustChange = false; d.remove(); alertBox("Password saved."); }
-      catch (er) { err.textContent = er.message; }
-    };
-    setTimeout(() => d.querySelector("#foN1").focus(), 50);
-  }
-  // Mobile / user ID logins: choose a new password (first sign-in after the office set one, or from the side menu).
-  function newIdPassword(forced) {
+  // Choose a new password: after another admin set a starting password (forced), or from the side menu.
+  function newPassword(forced) {
     const d = document.createElement("div"); d.id = "foMust";
     d.style.cssText = "position:fixed;inset:0;z-index:9999;background:" + (forced ? "#0a1f16" : "rgba(0,0,0,.45)") + ";display:grid;place-items:center;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif";
     const inp = (id, lab) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600">${lab}<input id="${id}" type="password" autocomplete="new-password" autocapitalize="off" maxlength="64" style="font:inherit;font-size:18px;padding:10px 12px;border:1px solid #d9dfe5;border-radius:8px"></label>`;
     d.innerHTML = `<form style="background:#fff;color:#18212b;width:min(380px,100%);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px">
       <b style="font:700 24px/1.1 'Barlow Condensed',system-ui,sans-serif">${forced ? "Choose your own password" : "Change password"}</b>
-      <span style="color:#5c6977;font-size:14px">${forced ? "The office gave you a starting password. Choose one only you know: 6 characters or more (6 digits is fine). · உங்கள் சொந்த கடவுச்சொல்லை தேர்ந்தெடுக்கவும்." : "Enter your current password, then the new one."}</span>
-      ${forced ? "" : inp("foP0", "Current password")}${inp("foP1", "New password (6 characters or more)")}${inp("foP2", "Enter it again")}
+      <span style="color:#5c6977;font-size:14px">${forced ? "You signed in with a starting password. Choose one only you know: 6 characters or more." : "6 characters or more, nothing easy to guess."}</span>
+      ${forced ? "" : inp("foP0", "Current password")}${inp("foP1", "New password")}${inp("foP2", "Enter it again")}
       <div data-err style="color:#b42318;font-size:13px;min-height:1em"></div>
-      <div style="display:flex;gap:8px">${forced ? "" : `<button type="button" data-x style="flex:1;font:inherit;font-weight:600;padding:11px;border-radius:8px;border:1px solid #d9dfe5;background:#fff">Cancel</button>`}<button style="flex:2;font:inherit;font-weight:600;padding:11px;border-radius:8px;border:0;background:#3b7d1e;color:#fff">Save password</button></div></form>`;
+      <div style="display:flex;gap:8px">${forced ? "" : `<button type="button" data-x style="flex:1;font:inherit;font-weight:600;padding:11px;border-radius:8px;border:1px solid #d9dfe5;background:#fff">Cancel</button>`}<button style="flex:2;font:inherit;font-weight:600;padding:11px;border-radius:8px;border:0;background:#3b7d1e;color:#fff">Save</button></div></form>`;
     document.body.appendChild(d);
     const err = d.querySelector("[data-err]"); d.querySelector("[data-x]")?.addEventListener("click", () => d.remove());
     d.querySelector("form").onsubmit = async e => {
@@ -400,12 +253,11 @@ html.fo-boot.fo-login body::before{content:none}`;
       const a = d.querySelector("#foP1").value, b = d.querySelector("#foP2").value;
       if (a.length < 6) return err.textContent = "Use at least 6 characters.";
       if (a !== b) return err.textContent = "The two passwords don't match.";
-      try { await api("auth", { action: "idpassword", next: a, current: d.querySelector("#foP0")?.value || "" }); me.mustChange = false; d.remove(); alertBox("Password saved."); }
+      try { await api("auth", { action: "password", next: a, current: d.querySelector("#foP0")?.value || "" }); me.mustChange = false; d.remove(); alertBox("Password saved."); }
       catch (er) { err.textContent = er.message; }
     };
     setTimeout(() => d.querySelector("input").focus(), 50);
   }
-  function refreshAcct() { document.getElementById("foAcct")?.remove(); accountMenu(); }
 
   // Sign out: a power icon at the top of the side menu, next to "Fleet Operations" (on phones, seen when the menu is open). Asks first.
   const POWER_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>`;
@@ -413,12 +265,12 @@ html.fo-boot.fo-login body::before{content:none}`;
     const d = document.createElement("div");
     d.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px";
     d.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Sign out" style="background:var(--surface,#fff);color:var(--ink,#18212b);border-radius:12px;padding:20px;width:min(340px,100%);display:flex;flex-direction:column;gap:14px;font-size:15px">
-      <b style="font-size:17px">Sign out?</b><span style="color:var(--muted,#5c6977);font-size:14px">${me?.login ? "You'll need your mobile number or user ID and password, and signal, to sign in again. Entries not sent yet stay on this phone." : pinCfg() ? "Next time, sign in with your PIN." : "You'll need your email and password to sign in again on this device."}</span>
+      <b style="font-size:17px">Sign out?</b><span style="color:var(--muted,#5c6977);font-size:14px">${me?.conductor ? "The next conductor enters the PIN to start. Tickets not sent yet stay on this phone." : "You'll need your user ID and password, and signal, to sign in again."}</span>
       <div style="display:flex;gap:8px"><button type="button" class="btn" data-x style="flex:1">Cancel</button><button type="button" class="btn danger" data-ok style="flex:1">Sign out</button></div></div>`;
     document.body.appendChild(d);
     d.onclick = e => { if (e.target === d) d.remove(); };
     d.querySelector("[data-x]").onclick = () => d.remove();
-    d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; try { await api("auth", { action: "logout" }); } catch {} await snapClear(); location.reload(); };
+    d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; try { await api("auth", { action: "logout" }); } catch {} try { sessionStorage.removeItem(OPEN_KEY); } catch {} await snapClear(); location.reload(); };
     setTimeout(() => d.querySelector("[data-x]").focus(), 30);
   }
   function powerButtons() {
@@ -445,11 +297,6 @@ html.fo-boot.fo-login body::before{content:none}`;
     setTimeout(() => d.querySelector("input")?.focus(), 30);
   }
   const fld = (id, label, type = "password") => `<label style="display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px">${label}<input id="${id}" type="${type}" style="font:inherit;padding:8px 10px;border:1px solid var(--line,#d9dfe5);border-radius:6px"></label>`;
-  function changePassword() {
-    dialog(`<b style="font-size:16px">Change password</b>${fld("foCur", "Current password")}${fld("foNew", "New password (8 characters or more)")}`, async d => {
-      await api("auth", { action: "password", current: d.querySelector("#foCur").value, next: d.querySelector("#foNew").value, device: pinCfg()?.device || "" }); alertBox("Password changed.");
-    });
-  }
   // Admins: records deleted in the last 30 days, each with a button to put it back.
   const BIN_NAMES = { vehicles: "Vehicle", drivers: "Driver", conductors: "Conductor", trips: "Route bus trip", tripMonths: "Trip sheet month", tripYears: "Trip sheet year",
     truckTrips: "Truck trip", truckRounds: "Truck round trip", bookings: "Booking", fuelLog: "Fuel entry", appUsers: "User", accessRequests: "Access request" };
@@ -646,6 +493,6 @@ html.fo-boot.fo-login body::before{content:none}`;
     const wait = () => store.loaded ? store.loaded.then(() => setTimeout(() => { clearTimeout(cap); reveal(); }, 250), () => reveal()) : setTimeout(wait, 50);
     wait();
   }, () => reveal());
-  ready.then(() => { if (me?.mustChange && !me.offline) me.login ? newIdPassword(true) : forceNewPassword(); });
+  ready.then(() => { if (me?.mustChange && !me.offline) newPassword(true); });
   ready.then(() => { const t = setInterval(() => { accountMenu(); if (document.getElementById("foAcct")) clearInterval(t); }, 300); });
 })();
