@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19z">
+<meta name="app-ver" content="2026-12-20a">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -484,44 +484,42 @@ function draw(lines) {
   let h = P; const ops = [];
   for (const [t, o = {}] of lines) {
     if (o.rule) { ops.push({ rule: true, y: h + 6 }); h += 14; continue; }
-    const sz = o.size || 22, lh = Math.round(sz * 1.3);
+    const sz = o.size || 22, lh = Math.round(sz * 1.22);
+    // cols: [[text, {align, bold, ta, size}], …] side by side, widths in o.w (fractions); each shrinks to fit its column
+    if (o.cols) { const w = o.w || o.cols.map(() => 1 / o.cols.length); let x = P, top = 0;
+      const C = o.cols.map(([tx, co = {}], i) => { const cw = (W - 2 * P) * w[i], f = { ...o, ...co, size: co.size || sz }; g.font = font(f);
+        while (g.measureText(String(tx)).width > cw - 2 && f.size > 11) { f.size -= 1; g.font = font(f); } const c = { t: String(tx), x, cw, o: f }; x += cw; top = Math.max(top, Math.round(f.size * 1.22)); return c; });
+      ops.push({ cols: C, y: h }); h += top; continue; }
     if (o.pair) { ops.push({ pair: o.pair, y: h, o: { ...o, size: sz } }); h += lh; continue; }
     g.font = font({ ...o, size: sz }); const words = String(t).split(" "), rows = []; let cur = "";
     for (const w of words) { const tryS = cur ? cur + " " + w : w; if (g.measureText(tryS).width > W - 2 * P && cur) { rows.push(cur); cur = w; } else cur = tryS; }
     rows.push(cur); rows.forEach(r => { ops.push({ t: r, y: h, o: { ...o, size: sz } }); h += lh; }); if (o.gap) h += o.gap;
   }
-  cv.width = W; cv.height = h + P + 8; g.fillStyle = "#fff"; g.fillRect(0, 0, W, cv.height); g.fillStyle = "#000"; g.textBaseline = "top";
+  cv.width = W; cv.height = h + P; g.fillStyle = "#fff"; g.fillRect(0, 0, W, cv.height); g.fillStyle = "#000"; g.textBaseline = "top";
   for (const x of ops) {
     if (x.rule) { g.fillRect(P, x.y, W - 2 * P, 2); continue; }
+    if (x.cols) { for (const c of x.cols) { g.font = font(c.o); const a = c.o.align || "left"; g.textAlign = a; g.fillText(c.t, a === "center" ? c.x + c.cw / 2 : a === "right" ? c.x + c.cw : c.x, x.y); } continue; }
     g.font = font(x.o);
     if (x.pair) { g.textAlign = "left"; g.fillText(x.pair[0], P, x.y); g.textAlign = "right"; g.fillText(x.pair[1], W - P, x.y); continue; }
     g.textAlign = x.o.align || "left"; g.fillText(x.t, x.o.align === "center" ? W / 2 : x.o.align === "right" ? W - P : P, x.y);
   }
   return cv;
 }
+// The ticket is laid out like the bus tickets in use, as short as it can be to save paper, and without the time:
+// company, route; date, bus, trip; ticket no and how paid; from "to" to (Tamil above English); fares; total; footer.
 function ticketLines(t, dup) {
-  const set = S.M.settings, L = [];
-  L.push([set.company || "VBS", { size: 30, bold: true, align: "center" }]);
-  L.push([`${t.busPlate} · ${t.routeName}`, { size: 20, align: "center" }]);
-  if (dup) L.push(["DUPLICATE · நகல்", { size: 22, bold: true, align: "center" }]);
-  L.push(["", { rule: true }]);
-  L.push(["", { pair: ["Ticket " + t.no, ""], size: 22, bold: true }]);
-  L.push(["", { pair: [dmy(t.date), t.time + " · Trip " + t.trip], size: 22 }]);
-  L.push(["", { rule: true }]);
-  // The ticket prints the short names set in the route editor, where there are any
-  const fromTa = t.fromPrTa || t.fromTa, toTa = t.toPrTa || t.toTa;
-  L.push([t.fromPr || t.fromName, { size: 24, bold: true }]); if (fromTa) L.push([fromTa, { size: 22, ta: true }]);
-  L.push([`↓ ${t.km} km`, { size: 20, align: "center" }]);
-  L.push([t.toPr || t.toName, { size: 24, bold: true }]); if (toTa) L.push([toTa, { size: 22, ta: true }]);
-  L.push(["", { rule: true }]);
-  [["full", "Full", t.fare], ["half", "Half", t.half], ["stu", "Student", t.stuFare], ["lug", "Luggage", t.lugRate]].forEach(([k, l, r]) => { if (t.cnt[k]) L.push(["", { pair: [`${l} ${t.cnt[k]} × ${r}`, String(t.cnt[k] * r)], size: 22 }]); });
-  L.push(["", { rule: true }]);
-  L.push(["", { pair: ["TOTAL", rs(t.amt)], size: 34, bold: true }]);
-  L.push(["", { pair: ["Paid", t.pay === "UPI" ? "UPI" : "Cash"], size: 22 }]);
-  if (t.void) L.push(["VOID · " + t.void.reason, { size: 22, bold: true, align: "center" }]);
-  L.push(["", { rule: true }]);
-  L.push([set.footer || "பயணம் இனிதாகட்டும் · Happy journey", { size: 20, align: "center", ta: true }]);
-  L.push(["Keep this ticket till you get down", { size: 18, align: "center" }]);
+  const set = S.M.settings, L = [], fromTa = t.fromPrTa || t.fromTa, toTa = t.toPrTa || t.toTa, W3 = [0.44, 0.12, 0.44];
+  L.push([set.company || "VBS", { size: 26, bold: true, align: "center" }]);
+  L.push([t.routeName, { size: 17, bold: true, align: "center" }]);
+  if (dup) L.push(["DUPLICATE · நகல்", { size: 20, bold: true, align: "center" }]);
+  L.push(["", { cols: [[dmy(t.date)], [t.busPlate, { align: "center" }], ["Trip " + t.trip, { align: "right" }]], size: 18, w: [0.34, 0.38, 0.28] }]);
+  L.push(["", { cols: [["T No: " + t.no, { bold: true }], [t.pay === "UPI" ? "UPI" : "CASH", { align: "right", bold: true }]], size: 20, w: [0.72, 0.28] }]);
+  if (fromTa || toTa) L.push(["", { cols: [[fromTa || ""], [""], [toTa || "", { align: "right" }]], size: 19, ta: true, w: W3 }]);
+  L.push(["", { cols: [[t.fromPr || t.fromName, { bold: true }], ["to", { align: "center", size: 14, bold: false }], [t.toPr || t.toName, { bold: true, align: "right" }]], size: 20, w: W3 }]);
+  [["full", "FULL", t.fare], ["half", "HALF", t.half], ["stu", "STUDENT", t.stuFare], ["lug", "LUGGAGE", t.lugRate]].forEach(([k, l, r]) => { if (t.cnt[k]) L.push([`${l} ${t.cnt[k]} × ${r} = ${rs(t.cnt[k] * r)}`, { size: 18, align: "center" }]); });
+  L.push([`Rs : ${Number(t.amt).toFixed(2)}`, { size: 30, bold: true, align: "center" }]);
+  if (t.void) L.push(["VOID · " + t.void.reason, { size: 20, bold: true, align: "center" }]);
+  L.push([set.footer || "பயணம் இனிதாகட்டும் · Happy journey", { size: 16, align: "center", ta: true }]);
   return L;
 }
 function tripLines(x) {
@@ -1564,7 +1562,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19z (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20a (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
