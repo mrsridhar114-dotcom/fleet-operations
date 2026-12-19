@@ -3,11 +3,10 @@
 // document at a time. When a conductor's trip is saved as closed, its amount is sent to Fleet Operations (lib/link.js).
 import { q } from "../lib/db.js";
 import { send, fail, who, readBody } from "../lib/http.js";
-import { canRead, canWrite, readScope, ownOnly } from "../lib/access.js";
+import { canWrite, readScope, ownOnly } from "../lib/access.js";
 import { pushTrip, needsPush } from "../lib/link.js";
 
 const COLL = /^[A-Za-z0-9_]{1,64}$/, ID = /^[A-Za-z0-9_\-:.@]{1,200}$/;
-const OPEN = ["appUsers", "accessRequests"]; // what someone not yet approved may read
 const MAX_DOC = 256 * 1024;
 const KEEP_DAYS = 30; // deleted records can be restored for this long
 const SERVER_FIELDS = ["sheet", "sheetAt", "sheetTries"]; // on a trip: set by the server only
@@ -17,21 +16,19 @@ export default async function handler(req, res) {
     if (req.method !== "POST") return fail(res, 405, "bad_request", "Method not allowed");
     const me = await who(req);
     if (!me) return fail(res, 401, "unauthenticated", "Not signed in");
+    if (!me.member) return fail(res, 403, "permission_denied", "This login has no access. Ask the admin.");
     const b = await readBody(req), op = b.op;
 
     if (op === "sync") {
       const since = Math.max(0, Number(b.since) || 0), limit = Math.min(5000, Math.max(100, Number(b.limit) || 3000));
-      const rows = me.member
-        ? await q(`select coll, id, data, deleted, ver from tk_docs where ver > $1 order by ver limit $2`, [since, limit])
-        : await q(`select coll, id, data, deleted, ver from tk_docs where ver > $1 and coll = any($3::text[]) order by ver limit $2`, [since, limit, OPEN]);
-      const out = rows.map(r => ({ c: r.coll, id: r.id, d: r.deleted || (me.member && (!canRead(me.access, r.coll) || !ownOnly(me.access, r.coll, r.data, me))) ? null : r.data, v: Number(r.ver) }));
-      return send(res, 200, { rows: out, more: out.length === limit, ver: out.length ? out[out.length - 1].v : since, scope: me.member ? readScope(me.access) : "limited" });
+      const rows = await q(`select coll, id, data, deleted, ver from tk_docs where ver > $1 order by ver limit $2`, [since, limit]);
+      const out = rows.map(r => ({ c: r.coll, id: r.id, d: r.deleted || !ownOnly(me.access, r.coll, r.data, me) ? null : r.data, v: Number(r.ver) }));
+      return send(res, 200, { rows: out, more: out.length === limit, ver: out.length ? out[out.length - 1].v : since, scope: readScope(me.access) });
     }
 
     if (op === "set" || op === "update" || op === "delete") {
       const coll = String(b.coll || ""), id = String(b.id || "");
       if (!COLL.test(coll) || !ID.test(id)) return fail(res, 400, "invalid_argument", "Bad collection or id");
-      if (!me.member && !(coll === "accessRequests" && id === me.id)) return fail(res, 403, "permission_denied", "Your login is not approved yet.");
       const cur = await q(`select data from tk_docs where coll = $1 and id = $2 and not deleted`, [coll, id]);
       const prev = cur[0]?.data || null;
       if (op === "delete") {

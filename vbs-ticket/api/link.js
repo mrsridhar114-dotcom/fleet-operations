@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     if (req.method !== "POST") return fail(res, 405, "bad_request", "Method not allowed");
     const me = await who(req);
     if (!me) return fail(res, 401, "unauthenticated", "Not signed in");
-    if (!me.access?.office) return fail(res, 403, "permission_denied", "Only the office can use the Fleet Operations link.");
+    if (!me.access?.office) return fail(res, 403, "permission_denied", "Only an admin can use the Fleet Operations link.");
     const b = await readBody(req);
 
     if (b.op === "status") {
