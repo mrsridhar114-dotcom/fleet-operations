@@ -392,7 +392,7 @@ html.fo-boot.fo-login body::before{content:none}`;
 
   /* ---------- the four capabilities ---------- */
   const user = {
-    me: async () => ({ id: me.id, name: me.name, email: me.email, login: me.login || "", isOwner: !!me.isOwner }),
+    me: async () => ({ id: me.id, name: me.name, email: me.email, login: me.login || "", isOwner: !!me.isOwner, conductor: !!me.conductor }),
     can: async () => true,
     profiles: async ids => (await api("auth", { action: "profiles", ids })).profiles || {},
     // User master: create a login with a mobile number or user ID (or give it a new starting password). Returns { id, login }.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19g">
+<meta name="app-ver" content="2026-12-19h">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -306,6 +306,7 @@ async function doFlush() {
   for (const it of items) {
     try {
       if (it.op === "sheet") { await IDB.del("outbox", it.key); continue; } // left over from the shared-database version: the server sends the amount now
+      if (it.coll === "ticketTrips" && isConductorLogin() && it.data) it.data.byAcct = S.me.id; // sent by whoever is signed in now
       await S.db.collection(it.coll).doc(it.id).set(it.data);
       const now = await IDB.get("outbox", it.key); // a newer copy of the same trip may have been queued meanwhile
       if (!now || now.at === it.at) await IDB.del("outbox", it.key);
@@ -347,6 +348,10 @@ async function startDuty(f) {
 }
 const order = () => { const r = routeOf(S.duty.routeId), idx = r.stops.map((_, i) => i); return S.duty.dir === 1 ? idx : idx.reverse(); };
 const ahead = () => { const o = order(), p = o.indexOf(S.duty.at); return o.slice(p + 1); };
+// Whose trip it is on the server: the conductor login while a conductor is signed in; on a machine handed to an admin, the
+// conductor's, so the trip carries on after it is given back.
+const isConductorLogin = () => !!(S.me?.conductor || S.acc?.conductor);
+const tripAcct = () => isConductorLogin() ? S.me?.id || "" : S.duty?.byAcct || S.me?.id || "";
 async function nextNo() { const m = S.machine; m.seq = (m.seq || 0) + 1; await kvSet("machine", m); return m.seq; }
 async function issue() {
   const d = S.duty, r = routeOf(d.routeId); if (!r || S.to == null) return;
@@ -357,7 +362,7 @@ async function issue() {
     from: d.at, to: S.to, fromName: r.stops[d.at].n, toName: r.stops[S.to].n, fromTa: r.stops[d.at].ta || "", toTa: r.stops[S.to].ta || "",
     fromPr: r.stops[d.at].pn || "", toPr: r.stops[S.to].pn || "", fromPrTa: r.stops[d.at].pt || "", toPrTa: r.stops[S.to].pt || "", km: kmOf(r, d.at, S.to),
     cnt: { ...S.cnt }, fare: f, half: halfOf(r, f), stuFare: stuOf(r), lugRate: lugOf(r), amt: amountOf(r, d.at, S.to, S.cnt), pay: S.pay,
-    conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.duty?.byAcct || S.me?.id || "", byName: who(), void: null };
+    conductorId: d.conductorId, conductorName: d.conductorName, byAcct: tripAcct(), byName: who(), void: null };
   await IDB.put("tickets", t);
   S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash";
   await loadDay(); await sendTrip("open"); paint();
@@ -373,7 +378,7 @@ function tripDoc(status) {
   return { id, busId: d.busId, busPlate: busOf(d.busId)?.plate || "", date: d.date, trip: d.trip, dir: d.dir, routeId: d.routeId, routeName: r?.name || "",
     stops: (r?.stops || []).map(s => [s.n, num(s.km)]), start: r?.stops[d.dir === 1 ? 0 : r.stops.length - 1]?.n || "", status,
     tickets: x.n, pax: x.pax, cash: x.cash, upi: x.upi, amt: x.cash + x.upi, voids: x.voids, firstNo: L[0]?.no || "", lastNo: L.at(-1)?.no || "",
-    atStop: r?.stops[d.at]?.n || "", machine: S.machine.id, conductorId: d.conductorId, conductorName: d.conductorName, byAcct: S.duty?.byAcct || S.me?.id || "", byName: who(),
+    atStop: r?.stops[d.at]?.n || "", machine: S.machine.id, conductorId: d.conductorId, conductorName: d.conductorName, byAcct: tripAcct(), byName: who(),
     openedAt: L[0]?.at || nowISO(), updatedOn: nowISO(), ...(status === "closed" ? { closedAt: nowISO() } : {}),
     tk: L.map(t => [t.seq, t.time, t.from, t.to, t.cnt.full, t.cnt.half, t.cnt.stu, t.cnt.lug, t.amt, t.pay === "UPI" ? 1 : 0, t.void?.reason || "", t.void?.at || ""]) };
 }
@@ -1331,6 +1336,8 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
+  // Trips the server refused before 2026-12-19h (a trip carried on under another login) are sent again, once.
+  if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips(); S._nextTrip = await nextTripFor(S._lastDuty?.busId || "");
   paint(); flush();
