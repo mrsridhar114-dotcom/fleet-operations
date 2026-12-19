@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19h">
+<meta name="app-ver" content="2026-12-19i">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -352,6 +352,8 @@ const ahead = () => { const o = order(), p = o.indexOf(S.duty.at); return o.slic
 // conductor's, so the trip carries on after it is given back.
 const isConductorLogin = () => !!(S.me?.conductor || S.acc?.conductor);
 const tripAcct = () => isConductorLogin() ? S.me?.id || "" : S.duty?.byAcct || S.me?.id || "";
+// Whether closed trips go to Fleet Operations: the admin's switch in Office › Settings (off until switched on).
+const fleetOn = () => S.M.settings?.fleetPush === true;
 async function nextNo() { const m = S.machine; m.seq = (m.seq || 0) + 1; await kvSet("machine", m); return m.seq; }
 async function issue() {
   const d = S.duty, r = routeOf(d.routeId); if (!r || S.to == null) return;
@@ -398,7 +400,7 @@ async function closeTrip() {
   d.lastClosed = { ...doc, tk: undefined, endAt: d.at, endName: r.stops[d.at]?.n || "" }; d.trip++; d.idle = true; await kvSet("duty", d);
   S.view = "closed"; S.to = null; await loadDay(); paint();
   // The trip is closed whatever happens with the summary slip; the message says if it wasn't printed.
-  const said = doc.trip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`;
+  const said = !fleetOn() ? `Trip ${doc.trip} closed · ${rs(doc.amt)} kept in VBS Ticket` : doc.trip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`;
   toast(said, 3600);
   const note = await printTripSummary(doc).catch(() => NO_PRINTER);
   if (note) toast(`${said}. ${note}`, 5000);
@@ -602,7 +604,7 @@ function dutyHtml() {
     <label class="f" for="duCd">Conductor<select id="duCd">${S.M.conductors.length ? "" : `<option value="">${esc(who())}</option>`}${S.M.conductors.map(c => `<option value="${esc(c.id)}"${(me && me.id === c.id) || (!me && last.conductorId === c.id) ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
     <div class="grid2"><label class="f" for="duFrom">First trip starts at<select id="duFrom"><option value="a">${esc(A)}</option><option value="b"${last.dir === -1 ? " selected" : ""}>${esc(B)}</option></select></label>
     <label class="f" for="duTrip">Trip number<input id="duTrip" type="number" min="1" max="9" value="${S._nextTrip || 1}" inputmode="numeric"></label></div>
-    <p class="sub">Each closed trip goes into this bus's route trip sheet for today (Trip 1 to Trip 5).</p>
+    <p class="sub">${fleetOn() ? "Each closed trip goes into this bus's route trip sheet for today (Trip 1 to Trip 5)." : "Closed trips are kept in VBS Ticket. Sending them to Fleet Operations is switched off for now."}</p>
     <button class="big" type="submit">Start duty</button>
   </form></main>`;
 }
@@ -649,7 +651,7 @@ function closedHtml(t) {
   return `<div class="card"><h2>Trip ${t.trip} closed</h2><p class="sub">${esc(t.busPlate)} · ${dmy(t.date)} · ${esc(t.routeName || "")}${t.conductorName ? " · " + esc(t.conductorName) : ""}</p>
     <div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(t.amt)}</b></div><div><span>Tickets · passengers</span><b>${t.tickets} · ${t.pax}</b></div><div><span>Cash</span><b>${rs(t.cash)}</b></div><div><span>UPI</span><b>${rs(t.upi)}</b></div></div>
     <p class="sub" style="margin-top:8px">${t.voids ? `${t.voids} voided ticket${t.voids === 1 ? "" : "s"} not counted. ` : ""}${t.firstNo ? `Tickets ${esc(t.firstNo.split("-")[1] || "")} – ${esc(t.lastNo.split("-")[1] || "")}. ` : ""}${t.openedAt ? `${hm(new Date(t.openedAt))} – ${t.closedAt ? hm(new Date(t.closedAt)) : ""}.` : ""}</p>
-    <p class="sub" style="margin-top:4px">${t.trip <= 5 ? `${rs(t.amt)} goes into Trip ${t.trip} of today's Fleet Operations trip sheet.` : "The trip sheet has 5 trips; the office sees this one in Tickets."}</p>
+    <p class="sub" style="margin-top:4px">${!fleetOn() ? "Kept in VBS Ticket: sending to Fleet Operations is switched off." : t.trip <= 5 ? `${rs(t.amt)} goes into Trip ${t.trip} of today's Fleet Operations trip sheet.` : "The trip sheet has 5 trips; the office sees this one in Tickets."}</p>
     <div class="row" style="margin-top:12px"><button type="button" class="btn" data-a="printclosed">Print the details again</button></div></div>
   <button type="button" class="big" style="width:100%;flex:none;height:64px" data-v="issue">Go to the main screen · Start trip ${S.duty.trip}</button>`;
 }
@@ -668,7 +670,7 @@ function startTripHtml(r) {
 function closeHtml(r, x) {
   return `<div class="card"><h2>Close Trip ${S.duty.trip}</h2><div class="kv" style="margin-top:8px"><div><span>Tickets</span><b>${x.n}</b></div><div><span>Passengers</span><b>${x.pax}</b></div><div><span>Cash</span><b>${rs(x.cash)}</b></div><div><span>UPI</span><b>${rs(x.upi)}</b></div></div>
     ${x.voids ? `<p class="sub" style="margin-top:8px">${x.voids} voided ticket${x.voids === 1 ? " is" : "s are"} kept on record and not counted.</p>` : ""}
-    ${S.duty.trip > 5 ? `<div class="msg" style="margin-top:10px">The Fleet Operations trip sheet has Trip 1 to Trip 5. Trip ${S.duty.trip} is kept in Tickets for the office.</div>` : `<p class="sub" style="margin-top:8px">${rs(x.cash + x.upi)} goes into Trip ${S.duty.trip} of today's Fleet Operations trip sheet for ${esc(busOf(S.duty.busId)?.plate || "")}, if that sheet hasn't been sent to the office yet. The Day tab shows how it went.</p>`}
+    ${!fleetOn() ? `<p class="sub" style="margin-top:8px">Kept in VBS Ticket. Sending to Fleet Operations is switched off for now.</p>` : S.duty.trip > 5 ? `<div class="msg" style="margin-top:10px">The Fleet Operations trip sheet has Trip 1 to Trip 5. Trip ${S.duty.trip} is kept in Tickets for the office.</div>` : `<p class="sub" style="margin-top:8px">${rs(x.cash + x.upi)} goes into Trip ${S.duty.trip} of today's Fleet Operations trip sheet for ${esc(busOf(S.duty.busId)?.plate || "")}, if that sheet hasn't been sent to the office yet. The Day tab shows how it went.</p>`}
     <button type="button" class="big" style="width:100%;margin-top:12px" data-a="closetrip">Close trip · ${rs(x.cash + x.upi)}</button>
     <p class="sub" style="margin-top:8px">After closing, the trip's details are shown and printed. Start the next trip from the main screen, choosing its starting place.</p></div>`;
 }
@@ -842,9 +844,10 @@ function linkCard() {
   const L = S.office.link, bad = (S.M.trips || []).filter(t => t.status === "closed" && /^not sent/.test(t.sheet || ""));
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Link to Fleet Operations</h3>
     <p class="sub">VBS Ticket keeps its own records. The only thing it sends to Fleet Operations is each closed trip's amount, into that bus's route trip sheet (Trip 1–5).</p>
+    <div class="lg"><div class="i"><b>Send closed trips to Fleet Operations: ${fleetOn() ? "On" : "Off"}</b><span>${fleetOn() ? "Each closed trip's amount goes into the bus's trip sheet." : "Closed trips stay in VBS Ticket. Switch on to send them, then use Send them again for the ones kept so far."}</span></div>${S.acc?.admin ? `<button type="button" class="btn sm${fleetOn() ? "" : " dark"}" data-a="pushtoggle">${fleetOn() ? "Switch off" : "Switch on"}</button>` : ""}</div>
     ${!L ? `<p class="sub">Checking…</p>` : !L.ready ? `<div class="msg">The link isn't set up yet. In Vercel, this app needs FLEET_URL and TICKET_LINK_KEY, and Fleet Operations needs the same TICKET_LINK_KEY.</div>`
       : L.ok ? `<div class="msg ok">Connected to ${esc(L.host)}.</div>` : `<div class="msg bad">Fleet Operations isn't answering: ${esc(L.error || "")}</div>`}
-    ${bad.length ? `<div class="msg bad">${bad.length} closed trip${bad.length === 1 ? "'s amount has" : "s' amounts have"} not reached Fleet Operations yet.</div><button type="button" class="btn" data-a="lkresendall">Send ${bad.length === 1 ? "it" : "them"} again</button>` : ""}
+    ${bad.length ? (fleetOn() ? `<div class="msg bad">${bad.length} closed trip${bad.length === 1 ? "'s amount has" : "s' amounts have"} not reached Fleet Operations yet.</div><button type="button" class="btn" data-a="lkresendall">Send ${bad.length === 1 ? "it" : "them"} again</button>` : `<div class="msg">${bad.length} closed trip${bad.length === 1 ? " is" : "s are"} kept in VBS Ticket while sending is switched off.</div>`) : ""}
     <div style="display:flex;flex-direction:column;gap:8px"><button type="button" class="btn" data-a="lkcheck">Check the link</button>${S.acc?.admin && L?.ok ? `<button type="button" class="btn" data-a="lkimport">Move ticket data from Fleet Operations</button><button type="button" class="btn del" data-a="lkpurge">Remove ticket data from Fleet Operations</button>` : ""}</div></div>`;
 }
 // The one PIN all conductors use to open the ticket machine. Changing it signs every conductor phone out.
@@ -1163,6 +1166,10 @@ document.addEventListener("click", async e => {
       const id = "b" + uid(); await S.db.collection("buses").doc(id).set({ id, plate: v, status: "Active" }); toast("Bus added"); linkStatus(); paint(); }
     else if (a === "cadd") { const v = $("newCd").value.trim(); if (!v) return; const id = "c" + uid();
       await S.db.collection("conductors").doc(id).set({ id, name: v, phone: ($("newCdPh")?.value || "").trim(), status: "Active" }); toast("Conductor added"); paint(); }
+    else if (a === "pushtoggle") { const on = !fleetOn();
+      dialog(on ? `<h2>Send closed trips to Fleet Operations?</h2><p class="sub">From now on each closed trip's amount goes into that bus's Fleet Operations trip sheet. Trips closed while it was off are not sent by themselves: use Send them again.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Switch on</button></div>`
+        : `<h2>Stop sending to Fleet Operations?</h2><p class="sub">Closed trips stay in VBS Ticket and are marked not sent. Fleet Operations' trip sheets are not changed. Switch on later and use Send them again.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Switch off</button></div>`,
+        (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); await saveSettings({ fleetPush: on }); toast(on ? "Closed trips now go to Fleet Operations" : "Sending to Fleet Operations is switched off", 4000); paint(); }; }); }
     else if (a === "lkcheck") { S.office.link = null; paint(); await linkStatus(); }
     else if (a === "lkresendall") { b.disabled = true; let n = 0; for (const t of (S.M.trips || []).filter(t => t.status === "closed" && /^not sent/.test(t.sheet || ""))) { const r = await api("link", { op: "resend", id: t.id }); if (!/^not sent/.test(r.sheet || "")) n++; } toast(n ? `${n} sent` : "Still not sent. Check the link and the bus numbers.", 4000); paint(); }
     else if (a === "lkimport") dialog(`<h2>Move ticket data from Fleet Operations?</h2><p class="sub">Copies the ticket routes, fares, ticket settings and past trips kept in Fleet Operations, and its route buses and conductors, into VBS Ticket. Anything already here with the same record stays as it is, so it is safe to do twice.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Move the data</button></div>`,
@@ -1336,7 +1343,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19h (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-19i (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips(); S._nextTrip = await nextTripFor(S._lastDuty?.busId || "");
