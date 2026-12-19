@@ -1,4 +1,4 @@
-// Sign in (admins: user ID and password; conductors: the shared PIN), sign out, change password, and the current login.
+// Sign in (admins and viewers: user ID and password; conductors: the shared PIN), sign out, change password, and the current login.
 import { q } from "../lib/db.js";
 import { sendMail, mailReady } from "../lib/mail.js";
 import { send, fail, who, setSession, renewSession, clearSession, hashPassword, checkPassword, ownerKeys, adminKey, idKey, isIdLogin, idShow, conductorAccount, CONDUCTOR_ID, newId, readBody } from "../lib/http.js";
@@ -70,7 +70,7 @@ export default async function handler(req, res) {
       setSession(res, id, true);
       return send(res, 200, { ok: true });
     }
-    // Admin sign-in: user ID (or email) and password. Only admins sign in this way.
+    // Office sign-in: user ID (or email) and password, for admins and viewers (read only).
     if (action === "adminlogin") {
       await who(req);
       const key = adminKey(body.login), pw = String(body.password || "");
@@ -86,8 +86,8 @@ export default async function handler(req, res) {
         }
         return fail(res, 401, "bad_login", left <= 3 ? `User ID or password is wrong. ${left} ${left === 1 ? "try" : "tries"} left before sign-in is paused.` : "User ID or password is wrong.");
       }
-      const admin = ownerKeys().includes(key) || (await q(`select 1 from tk_docs where coll = 'appUsers' and not deleted and data->>'accountId' = $1 and data->>'status' = 'Active' and data->>'role' = 'Admin' limit 1`, [rows[0].id])).length;
-      if (!admin) return fail(res, 403, "not_admin", "This login isn't an admin. Conductors tap Conductor and enter the PIN.");
+      const office = ownerKeys().includes(key) || (await q(`select 1 from tk_docs where coll = 'appUsers' and not deleted and data->>'accountId' = $1 and data->>'status' = 'Active' and data->>'role' in ('Admin', 'Viewer') limit 1`, [rows[0].id])).length;
+      if (!office) return fail(res, 403, "not_admin", "This login isn't an admin or viewer, or it has been turned off. Conductors tap Conductor and enter the PIN.");
       await clearLoginFails(key);
       setSession(res, rows[0].id, body.remember !== false);
       return send(res, 200, { ok: true });
