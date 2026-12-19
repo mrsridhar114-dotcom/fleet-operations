@@ -45,8 +45,8 @@ export function canWrite(a, me, op, coll, id, prev, next) {
     if (!a.conductor || next?.byAcct !== me.id) return no;
     if (!sameServerFields(prev, next)) return "These fields are set by the server.";
     if (!prev) return next.status === "open" || next.status === "closed" ? "" : no;
-    if (prev.byAcct !== me.id) return no;
     // An open trip may only grow: earlier tickets stay as issued, a void is added once. A closed trip is final.
+    // A conductor carries on an open trip whoever started it on the machine (an admin, before the PIN was entered).
     if (prev.status === "closed") return same(prev, next) ? "" : "This trip is closed.";
     return ticketsKept(prev.tk, next.tk) ? "" : "Tickets already issued can't be changed.";
   }
