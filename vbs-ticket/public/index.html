@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19n">
+<meta name="app-ver" content="2026-12-19o">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -802,8 +802,8 @@ function printerHtml() {
 /* ================= office ================= */
 function officeHtml() {
   const t = S.office.tab, tab = (k, l) => `<button type="button" role="tab" data-otab="${k}" aria-selected="${t === k}">${l}</button>`;
-  const body = t === "routes" ? routesHtml() : t === "settings" ? settingsHtml() : liveHtml();
-  return topBar("Office", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Tickets & trips")}${tab("routes", "Routes & fares")}${tab("settings", "Settings")}</div>${body}
+  const body = t === "routes" ? routesHtml() : t === "settings" ? settingsHtml() : t === "reports" ? reportsHtml() : liveHtml();
+  return topBar("Office", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Tickets & trips")}${tab("reports", "Reports")}${tab("routes", "Routes & fares")}${tab("settings", "Settings")}</div>${body}
     <button type="button" class="btn" data-v="home">Back to the home screen</button></main>`;
 }
 /* ================= viewer (read only) =================
@@ -812,8 +812,8 @@ function officeHtml() {
 function viewerHtml() {
   const v = S.viewer ||= { tab: "live", date: todayISO(), open: "" }, tab = (k, l) => `<button type="button" role="tab" data-vtab="${k}" aria-selected="${v.tab === k}">${l}</button>`;
   const today = (S.M.trips || []).filter(x => x.date === todayISO());
-  const body = v.tab === "closed" ? viewerClosed(today.filter(x => x.status === "closed")) : v.tab === "day" ? viewerDay() : viewerLive(today.filter(x => x.status !== "closed"));
-  return topBar("VBS Ticket", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Live")}${tab("closed", "Closed today")}${tab("day", "Day summary")}</div>${body}</main>`;
+  const body = v.tab === "closed" ? viewerClosed(today.filter(x => x.status === "closed")) : v.tab === "day" ? viewerDay() : v.tab === "reports" ? reportsHtml() : viewerLive(today.filter(x => x.status !== "closed"));
+  return topBar("VBS Ticket", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Live")}${tab("closed", "Closed today")}${tab("day", "Day summary")}${tab("reports", "Reports")}</div>${body}</main>`;
 }
 const vMoney = x => `<div class="kv"><div><span>Collection</span><b>${rs(x.cash + x.upi)}</b></div><div><span>Tickets · passengers</span><b>${x.n} · ${x.pax}</b></div><div><span>Cash</span><b>${rs(x.cash)}</b></div><div><span>UPI</span><b>${rs(x.upi)}</b></div></div>`;
 function viewerLive(L) {
@@ -844,6 +844,79 @@ function viewerDay() {
   <div class="card"><h3>By bus</h3><div class="scroll"><table class="t"><thead><tr><th>Bus</th><th class="n">Trips</th><th class="n">Tickets</th><th class="n">Pax</th><th class="n">Cash</th><th class="n">UPI</th><th class="n">Total</th></tr></thead><tbody>
   ${B.map(b => `<tr><td>${esc(b.plate)}</td><td class="n">${b.trips}</td><td class="n">${b.n}</td><td class="n">${b.pax}</td><td class="n">${rs(b.cash)}</td><td class="n">${rs(b.upi)}</td><td class="n"><b>${rs(b.cash + b.upi)}</b></td></tr>`).join("") || `<tr><td colspan="7" class="sub">No closed trips on this day.</td></tr>`}</tbody></table></div>
   <div class="row" style="margin-top:10px"><button type="button" class="btn" data-a="csvviewer">Download this day's tickets (CSV)</button></div></div>`;
+}
+/* ================= reports =================
+   The reports of the old ticket machines, worked out from the trips of one day (closed and running), for the office and
+   the viewer: Trip details, Day report, Fare-wise, Ticket summary (stage-wise), Ticket list (invoice details) and Luggage.
+   Duty is the old "schedule" (SCH): a bus's first duty of the day is duty 1. Voided tickets are left out of the counts. */
+const REPORTS = [["trips", "Trip details"], ["day", "Day report"], ["fare", "Fare-wise report"], ["stage", "Ticket summary (stage-wise)"], ["list", "Ticket list (invoice details)"], ["lug", "Luggage details"]];
+const repState = () => S.rep ||= { kind: "trips", date: todayISO(), bus: "", dn: "", trip: "", from: "" };
+const shortStop = (tr, i) => { const r = routeOf(tr.routeId), st = tr.stops || []; return r?.stops?.[i]?.pn || (Array.isArray(st[i]) ? st[i][0] : st[i]) || ""; };
+const tkNo = k => String(k.no).split("-").pop();
+function repTrips() {
+  const R = repState(), byTrip = !["trips", "day"].includes(R.kind);
+  return (S.M.trips || []).filter(t => t.date === R.date && (!R.bus || t.busId === R.bus) && (!byTrip || ((!R.dn || String(t.dn || 1) === R.dn) && (!R.trip || String(t.trip) === R.trip)))
+    && (R.kind !== "day" || !R.from || hm(new Date(t.openedAt || t.date + "T00:00")) >= R.from))
+    .sort((a, b) => String(a.busPlate).localeCompare(String(b.busPlate)) || (a.dn || 1) - (b.dn || 1) || a.trip - b.trip);
+}
+// Each report as tables of plain values: the same tables are shown, printed and downloaded.
+function repData() {
+  const R = repState(), T = repTrips(), live = t => t.status === "closed" ? "" : " (running)", ok = L => L.filter(k => !k.void);
+  const sum = (L, f) => L.reduce((a, k) => a + f(k), 0), lugRate = t => lugOf(routeOf(t.routeId) || {});
+  if (R.kind === "trips") return [{ cols: ["Bus", "Route", "Duty", "Trip", "U/D", "First ticket", "Last ticket", "Tickets", "Amount"], num: [2, 3, 5, 6, 7, 8],
+    rows: T.map(t => [t.busPlate, t.routeName + live(t), t.dn || 1, t.trip, t.dir === -1 ? "D" : "U", tkNo({ no: t.firstNo }), tkNo({ no: t.lastNo }), t.tickets, t.amt]),
+    foot: ["Total", "", "", "", "", "", "", sum(T, t => t.tickets || 0), sum(T, t => t.amt || 0)] }];
+  if (R.kind === "day") {
+    const K = T.map(t => ({ t, L: ok(expandTrip(t)) }));
+    return [{ title: "Trips", cols: ["Bus", "Duty", "Trip", "Time", "First ticket", "Last ticket", "Collection"], num: [1, 2, 4, 5, 6],
+      rows: T.map(t => [t.busPlate, t.dn || 1, t.trip + live(t), t.openedAt ? hm(new Date(t.openedAt)) : "", tkNo({ no: t.firstNo }), tkNo({ no: t.lastNo }), t.amt]),
+      foot: ["Total", "", "", "", "", "", sum(T, t => t.amt || 0)] },
+    { title: "Passengers by trip", cols: ["Bus", "Duty", "Trip", "Full", "Half", "Student", "Luggage", "Luggage ₹"], num: [1, 2, 3, 4, 5, 6, 7],
+      rows: K.map(({ t, L }) => [t.busPlate, t.dn || 1, t.trip, sum(L, k => k.cnt.full), sum(L, k => k.cnt.half), sum(L, k => k.cnt.stu), sum(L, k => k.cnt.lug), sum(L, k => k.cnt.lug) * lugRate(t)]),
+      foot: ["Total", "", "", ...["full", "half", "stu", "lug"].map(c => sum(K, ({ L }) => sum(L, k => k.cnt[c]))), sum(K, ({ t, L }) => sum(L, k => k.cnt.lug) * lugRate(t))] }];
+  }
+  const L = T.flatMap(t => expandTrip(t).map(k => ({ ...k, fromS: shortStop(t, k.from), toS: shortStop(t, k.to), lugAmt: k.cnt.lug * lugRate(t) }))).sort((a, b) => a.busPlate === b.busPlate ? a.seq - b.seq : String(a.busPlate).localeCompare(String(b.busPlate))), G = ok(L);
+  if (R.kind === "fare") { const by = new Map(); for (const k of G) { const g = by.get(k.amt) || [0, 0]; g[0]++; g[1] += k.amt; by.set(k.amt, g); }
+    return [{ cols: ["Ticket amount", "Count", "Total amount"], num: [0, 1, 2], rows: [...by.entries()].sort((a, b) => a[0] - b[0]).map(([a, [n, x]]) => [a, n, x]), foot: ["Total", G.length, sum(G, k => k.amt)] }]; }
+  if (R.kind === "stage") { const by = new Map(); for (const k of G) { const key = k.fromName + "→" + k.toName, g = by.get(key) || { a: k.fromName, b: k.toName, f: 0, h: 0, s: 0, l: 0, x: 0, o: k.seq }; g.f += k.cnt.full; g.h += k.cnt.half; g.s += k.cnt.stu; g.l += k.cnt.lug; g.x += k.amt; by.set(key, g); }
+    const V = [...by.values()].sort((a, b) => a.o - b.o);
+    return [{ cols: ["Start", "End", "Full", "Half", "Student", "Luggage", "Total"], num: [2, 3, 4, 5, 6], rows: V.map(g => [g.a, g.b, g.f, g.h, g.s, g.l, g.x]), foot: ["Total", "", sum(V, g => g.f), sum(V, g => g.h), sum(V, g => g.s), sum(V, g => g.l), sum(V, g => g.x)] }]; }
+  if (R.kind === "list") return [{ cols: ["Ticket no", "Time", "From", "To", "Amount", "Full", "Half", "Luggage", "Student"], num: [4, 5, 6, 7, 8],
+    rows: L.map(k => [tkNo(k), k.time, k.fromS, k.toS, k.void ? "void" : k.amt, k.cnt.full, k.cnt.half, k.cnt.lug, k.cnt.stu]), foot: ["Total", "", "", "", sum(G, k => k.amt), sum(G, k => k.cnt.full), sum(G, k => k.cnt.half), sum(G, k => k.cnt.lug), sum(G, k => k.cnt.stu)] }];
+  const U = G.filter(k => k.cnt.lug > 0);
+  return [{ cols: ["Ticket no", "Duty", "Trip", "Time", "From", "To", "Luggage", "Luggage ₹"], num: [1, 2, 6, 7], rows: U.map(k => [tkNo(k), k.dn || 1, k.trip, k.time, k.fromS, k.toS, k.cnt.lug, k.lugAmt]), foot: ["Total", "", "", "", "", "", sum(U, k => k.cnt.lug), sum(U, k => k.lugAmt)] }];
+}
+function repHead() {
+  const R = repState(), bus = R.bus ? (S.M.buses.find(b => b.id === R.bus)?.plate || (S.M.trips || []).find(t => t.busId === R.bus)?.busPlate || "") : "All buses";
+  return [dmy(R.date), bus, ...(["trips", "day"].includes(R.kind) ? [] : [R.dn ? "Duty " + R.dn : "All duties", R.trip ? "Trip " + R.trip : "All trips"]), ...(R.kind === "day" && R.from ? ["from " + R.from] : [])].join(" · ");
+}
+function reportsHtml() {
+  const R = repState(), day = (S.M.trips || []).filter(t => t.date === R.date), byTrip = !["trips", "day"].includes(R.kind);
+  const buses = [...new Map([...S.M.buses.map(b => [b.id, b.plate]), ...day.map(t => [t.busId, t.busPlate])]).entries()];
+  const inBus = day.filter(t => !R.bus || t.busId === R.bus), dns = [...new Set(inBus.map(t => t.dn || 1))].sort((a, b) => a - b), trips = [...new Set(inBus.filter(t => !R.dn || String(t.dn || 1) === R.dn).map(t => t.trip))].sort((a, b) => a - b);
+  const sel = (id, lab, v, opts) => `<label class="fr" for="${id}"><span>${lab}</span><select id="${id}"><option value="">All</option>${opts.map(([k, l]) => `<option value="${esc(k)}"${String(k) === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  const D = repData(), cell = (v, n) => `<td${n ? ' class="n"' : ""}>${esc(String(v ?? ""))}</td>`;
+  const tables = D.map(t => `${t.title ? `<h3 style="margin:12px 0 6px">${esc(t.title)}</h3>` : ""}<div class="scroll"><table class="t"><thead><tr>${t.cols.map((c, i) => `<th${t.num.includes(i) ? ' class="n"' : ""}>${esc(c)}</th>`).join("")}</tr></thead><tbody>
+    ${t.rows.map(r => `<tr>${r.map((v, i) => cell(v, t.num.includes(i))).join("")}</tr>`).join("") || `<tr><td colspan="${t.cols.length}" class="sub">Nothing on this day for these choices.</td></tr>`}</tbody>
+    ${t.rows.length ? `<tfoot><tr>${t.foot.map((v, i) => `<td${t.num.includes(i) ? ' class="n"' : ""}><b>${esc(String(v ?? ""))}</b></td>`).join("")}</tr></tfoot>` : ""}</table></div>`).join("");
+  return `<div class="card" style="display:flex;flex-direction:column;gap:8px">
+    <label class="fr" for="rpKind"><span>Report</span><select id="rpKind">${REPORTS.map(([k, l]) => `<option value="${k}"${k === R.kind ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="fr" for="rpDate"><span>Date</span><input type="date" id="rpDate" value="${esc(R.date)}" max="${todayISO()}" min="${shiftDay(todayISO(), -62)}"></label>
+    ${sel("rpBus", "Bus", R.bus, buses)}
+    ${byTrip ? sel("rpDn", "Duty", R.dn, dns.map(n => [n, "Duty " + n])) + sel("rpTrip", "Trip", R.trip, trips.map(n => [n, "Trip " + n])) : ""}
+    ${R.kind === "day" ? `<label class="fr" for="rpFrom"><span>Duty time from</span><input type="time" id="rpFrom" value="${esc(R.from)}"></label>` : ""}
+  </div>
+  <div class="card" id="repOut"><h2 style="margin:0">${esc(REPORTS.find(r => r[0] === R.kind)[1])}</h2><p class="sub" style="margin:2px 0 6px">${esc(repHead())}</p>${tables}
+    ${R.kind === "day" ? `<p style="margin:10px 0 0"><b>Total income: ${rs(D[0].foot.at(-1))}</b></p>` : ""}
+    <div class="row" style="margin-top:12px"><button type="button" class="btn dark" data-a="repprint">Print</button><button type="button" class="btn" data-a="repcsv">Download (CSV)</button></div></div>`;
+}
+// On the 58 mm slip each row is one line: the first columns on the left, the last one on the right.
+function repLines() {
+  const R = repState(), D = repData(), L = [[S.M.settings.company || "VBS", { size: 26, bold: true, align: "center" }], [REPORTS.find(r => r[0] === R.kind)[1], { size: 24, bold: true, align: "center" }], [repHead(), { size: 18, align: "center" }], ["", { rule: true }]];
+  for (const t of D) { if (t.title) L.push([t.title, { size: 20, bold: true }]); L.push(["", { pair: [t.cols.slice(0, -1).join(" · "), t.cols.at(-1)], size: 16 }]);
+    for (const r of t.rows) L.push(["", { pair: [r.slice(0, -1).join(" · "), String(r.at(-1))], size: 18 }]);
+    if (t.rows.length) L.push(["", { pair: [t.foot.slice(0, -1).filter(v => v !== "").join(" · "), String(t.foot.at(-1))], size: 20, bold: true }]); L.push(["", { rule: true }]); }
+  L.push([`Printed ${dmy(todayISO())} ${hm(new Date())}`, { size: 16, align: "center" }]); return L;
 }
 const inspRows = t => (t?.insp || []).map(i => `<div class="lg"><div class="i"><b>Inspection · ${esc(i.time)} · ${esc(i.checker)}</b><span>At ${esc(i.stop)} · counted ${i.counted} · ticketed ${i.pax}${i.counted !== i.pax ? ` · difference ${i.counted - i.pax > 0 ? "+" : ""}${i.counted - i.pax}` : ""}${i.remarks ? ` · ${esc(i.remarks)}` : ""}</span></div></div>`).join("");
 function officeData() {
@@ -1210,6 +1283,8 @@ document.addEventListener("click", async e => {
     else if (a === "clr") { S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; paint(); }
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
     else if (a === "printcur") { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
+    else if (a === "repprint") { const note = await printCanvas(draw(repLines()), true); if (note) toast(note, 4000); }
+    else if (a === "repcsv") { const R = repState(), D = repData(); saveFile(`${R.kind}_report_${dmy(R.date).replace(/\//g, "-")}.csv`, csv([[REPORTS.find(r => r[0] === R.kind)[1], repHead()], ...D.flatMap(t => [[], ...(t.title ? [[t.title]] : []), t.cols, ...t.rows, t.foot])])); }
     else if (a === "inspoff") toast("The inspection report is open during a trip.");
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
@@ -1412,6 +1487,8 @@ document.addEventListener("change", async e => {
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
   if (t.id === "tsFrom" || t.id === "tsDir") { S.duty.nextFrom = +$("tsFrom").value; S.duty.nextDir = +$("tsDir").value; paint(); return; }
   if (t.id === "vDate") { S.viewer.date = t.value || todayISO(); paint(); return; }
+  if (/^rp(Kind|Date|Bus|Dn|Trip|From)$/.test(t.id)) { const R = repState(), k = { rpKind: "kind", rpDate: "date", rpBus: "bus", rpDn: "dn", rpTrip: "trip", rpFrom: "from" }[t.id];
+    R[k] = t.value || (k === "date" ? todayISO() : k === "kind" ? "trips" : ""); if (k === "date" || k === "bus") { R.dn = ""; R.trip = ""; } if (k === "dn") R.trip = ""; paint(); return; }
   if (t.id === "ofDate") { S.office.date = t.value || todayISO(); paint(); }
   else if (t.id === "ofBus") { S.office.bus = t.value; paint(); }
   else if (t.id === "duRt" || t.id === "duBus") { S._lastDuty = { ...(S._lastDuty || {}), busId: $("duBus").value, routeId: $("duRt").value }; paint(); }
@@ -1428,7 +1505,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19n (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-19o (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
