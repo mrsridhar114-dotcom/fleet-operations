@@ -395,8 +395,11 @@ async function closeTrip() {
   await queue({ key: "trip:" + tripId, op: "set", coll: "ticketTrips", id: tripId, data: doc }, true); // the server sends the amount to Fleet Operations
   d.trip++; d.dir = -d.dir; d.at = d.dir === 1 ? 0 : r.stops.length - 1; await kvSet("duty", d);
   S.view = "issue"; S.to = null; await loadDay(); paint();
-  toast(doc.trip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`, 3600);
-  printTripSummary(doc);
+  // The trip is closed whatever happens with the summary slip; the message says if it wasn't printed.
+  const said = doc.trip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`;
+  toast(said, 3600);
+  const note = await printTripSummary(doc).catch(() => NO_PRINTER);
+  if (note) toast(`${said}. ${note}`, 5000);
 }
 async function endDuty() {
   S.duty = null; await kvSet("duty", null); S.view = "issue";
@@ -498,18 +501,22 @@ function tripLines(x) {
   L.push([x.conductorName ? "Conductor: " + x.conductorName : "", { size: 20 }]);
   return L;
 }
-async function printCanvas(cv) {
-  const how = (await kvGet("printHow", "bt")) || "bt";
-  if (how === "none") return;
-  if (how === "bt" && btOk()) {
-    try { if (!PR.ch) await btConnect(true); await btSend(raster(cv)); return; }
-    catch (e) { if (e?.name === "NotFoundError") { toast("No printer chosen. The ticket is saved; print it again from Tickets."); return; } toast("Couldn't print: " + (e.message || e) + ". The ticket is saved; print it again from Tickets.", 4200); return; }
+// Prints only on a printer that is set up. Without one nothing pops up: the ticket or trip is saved and a message says
+// it wasn't printed. Returns "" when it printed, or that message. A printer is connected in Menu › Printer.
+const NO_PRINTER = "Not printed: no printer connected. Set one up in Menu › Printer.";
+async function printCanvas(cv, quiet = false) {
+  const how = (await kvGet("printHow", "bt")) || "bt", say = m => { if (!quiet) toast(m, 4200); return m; };
+  if (how === "none") return "";
+  if (how === "bt") {
+    if (!btOk()) return say(NO_PRINTER);
+    try { if (!PR.ch && !(await btConnect(false))) return say(NO_PRINTER); await btSend(raster(cv)); return ""; }
+    catch (e) { return say("Not printed: " + (e.message || "the printer didn't answer") + ". It is saved; print it again from Tickets."); }
   }
   const img = new Image(); img.src = cv.toDataURL("image/png"); $("printArea").replaceChildren(img);
   img.onload = () => { try { window.print(); } catch {} };
 }
 const printTicket = (t, dup = false) => printCanvas(draw(ticketLines(t, dup)));
-const printTripSummary = x => kvGet("printTrip", true).then(on => on && printCanvas(draw(tripLines(x))));
+const printTripSummary = x => kvGet("printTrip", true).then(on => on ? printCanvas(draw(tripLines(x)), true) : "");
 
 /* ================= UPI QR ================= */
 function upiLink(amt, note) {
