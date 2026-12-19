@@ -3,6 +3,8 @@
 The route bus conductor's ticket machine and its office, as its own app: its own Vercel project, its own Neon Postgres
 database and its own logins. The only link to Fleet Operations is on the server: when a conductor closes a trip, its
 amount goes into that bus's route bus trip sheet in Fleet Operations (Trip 1–5), matched by the bus number.
+Sending is switched **off** at first: Office › Settings › Link to Fleet Operations › **Switch on**. While it is off,
+closed trips stay in VBS Ticket; after switching on, **Send them again** sends the ones kept so far.
 
 ## Set up (once)
 
