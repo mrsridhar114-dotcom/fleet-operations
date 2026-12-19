@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20j">
+<meta name="app-ver" content="2026-12-20k">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -34,7 +34,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .fr select,.fr input,.fr textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;font-size:16px;background:#fff}.fr textarea{padding:8px 10px}
 .go2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.go2 .big{height:auto;min-height:72px;padding:8px 10px;font-size:16px;line-height:1.25}
 .tile.off{opacity:.45}
-.bar .inbus{display:flex;align-items:center;gap:8px;text-align:right}.bar .inbus span{color:#fff;font-weight:800;font-size:13px;line-height:1.15;max-width:92px}.bar .inbus b{color:#4ade80;font-weight:900;font-size:26px;line-height:1}
+.bar .inbus{display:flex;align-items:center;gap:8px;text-align:right}.bar .inbus span{color:#fff;font-weight:800;font-size:13px;line-height:1.15;max-width:92px}.bar .inbus b{color:#4ade80;font-weight:900;font-size:38px;line-height:1}
 .bar .amt{text-align:right}.bar .amt b{display:block;font-size:20px;line-height:1.1}.bar .amt span{font-size:11.5px;color:#aab3bb}
 .ib{width:44px;height:44px;border-radius:10px;border:1px solid #353c43;background:#1b1f23;color:#fff;display:grid;place-items:center;flex:none}
 .net{font-size:11.5px;display:flex;align-items:center;gap:6px;color:#aab3bb}.net i{width:8px;height:8px;border-radius:50%;background:#3ddc84;display:inline-block}.net.off i{background:#f5a524}
@@ -1567,7 +1567,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20j (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20k (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
