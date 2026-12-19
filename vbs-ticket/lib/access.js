@@ -4,19 +4,20 @@
 //               Owners (OWNER_EMAILS) are always Admin.
 //   Conductor — the one login all conductors share (opened with the PIN): issues tickets, adds and closes trips, and
 //               reads the lists he needs.
+//   Viewer    — read only: sees every trip (running and closed) and the day summaries; changes nothing.
 
-export const ROLES = ["Admin", "Conductor"];
+export const ROLES = ["Admin", "Viewer", "Conductor"];
 
 export function accessOf(owner, rec) {
   const role = owner ? "Admin" : ROLES.includes(rec?.role) ? rec.role : "";
-  return { role, admin: role === "Admin", office: role === "Admin", conductor: role === "Conductor" }; // "office": the office screens, admins only
+  return { role, admin: role === "Admin", office: role === "Admin", viewer: role === "Viewer", conductor: role === "Conductor" }; // "office": the office screens, admins only
 }
 
 const MASTERS = ["buses", "conductors", "ticketRoutes"]; // the office's lists
 
 // What a conductor downloads: the lists he needs, the conductors' own trips, and his own user record (not the admins').
-export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips" ? data?.byAcct === me.id : coll === "appUsers" ? data?.accountId === me.id : true);
-export const readScope = a => a.office ? "all" : "own";
+export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips" ? a.viewer || data?.byAcct === me.id : coll === "appUsers" ? data?.accountId === me.id : true);
+export const readScope = a => a.office || a.viewer ? "all" : "own";
 
 // Each ticket is [no, time, from, to, full, half, student, luggage, amount, UPI, void reason, void time].
 function ticketsKept(p, n) {
