@@ -186,6 +186,7 @@ html.fo-boot.fo-login body::before{content:none}`;
       $("foAdm").onclick = () => { show("admin"); setSetup(!st.adminReady); setTimeout(() => ($("foId").value ? $("foPw") : $("foId")).focus(), 30); };
       $("foSetup").onclick = () => { setSetup(true); $("foId").focus(); };
       $("foBack").onclick = () => { if (setup && st.adminReady) return setSetup(false); if (isMachine()) return openPin(); show("start"); };
+      const toAdmin = () => { document.getElementById("foPin")?.remove(); show("admin"); setSetup(false); $("foId").focus(); };
       const openPin = () => {
         show("pin");
         const back = () => { document.getElementById("foPin")?.remove(); show(isMachine() ? "admin" : "start"); };
@@ -198,9 +199,12 @@ html.fo-boot.fo-login body::before{content:none}`;
         if (isMachine()) {
           const h = document.querySelector("#foPin h1"); let t = 0;
           const stop = () => clearTimeout(t);
-          h.style.userSelect = "none"; h.style.webkitUserSelect = "none";
-          h.addEventListener("pointerdown", () => { stop(); t = setTimeout(() => { document.getElementById("foPin")?.remove(); show("admin"); setSetup(false); $("foId").focus(); }, 5000); });
-          ["pointerup", "pointerleave", "pointercancel"].forEach(ev => h.addEventListener(ev, stop));
+          // touch-action none: on a touch screen the browser must not take the press for a scroll or text selection.
+          Object.assign(h.style, { userSelect: "none", webkitUserSelect: "none", webkitTouchCallout: "none", touchAction: "none" });
+          const start = e => { e.preventDefault(); stop(); t = setTimeout(toAdmin, 5000); };
+          h.addEventListener("pointerdown", start);
+          h.addEventListener("touchstart", start, { passive: false });
+          ["pointerup", "pointercancel", "touchend", "touchcancel"].forEach(ev => h.addEventListener(ev, stop));
           h.addEventListener("contextmenu", e => e.preventDefault());
         }
       };
@@ -219,7 +223,8 @@ html.fo-boot.fo-login body::before{content:none}`;
           markOpened(); location.reload();
         } catch (er) { $("foErr").textContent = er.message; $("foPw").value = ""; } finally { if ($("foGo")) $("foGo").disabled = false; }
       };
-      if (isMachine()) { openPin(); return; } // straight to the PIN pad; the start card stays hidden
+      // Straight to the PIN pad; the start card stays hidden. The address /?admin opens the admin sign-in instead.
+      if (isMachine()) { if (new URLSearchParams(location.search).has("admin")) { show("admin"); setSetup(false); } else openPin(); return; }
       setTimeout(() => $("foCond").focus(), 50);
     };
     document.body ? go() : document.addEventListener("DOMContentLoaded", go);
