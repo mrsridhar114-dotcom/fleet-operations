@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-19t">
+<meta name="app-ver" content="2026-12-19u">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -69,8 +69,8 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 #app.fit{height:100vh;height:100dvh;min-height:0;overflow:hidden}
 #app.fit .bar{padding:calc(5px + env(safe-area-inset-top,0px)) 10px 5px;gap:8px}#app.fit .bar .t b{font-size:15px}#app.fit .bar .t span{font-size:12px}#app.fit .ib{width:40px;height:40px}
 #app.fit main{min-height:0;overflow:hidden;padding:6px 8px;gap:6px}
-.fit .from{padding:4px 6px;gap:6px}.fit .from .nm{min-width:0}.fit .from .nm small{display:block;font-size:11.5px;color:var(--mut);line-height:1.2}
-.fit .from .nm b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fit .from button{min-width:42px;height:42px}
+.fit .from{padding:4px 6px;gap:6px}.fit .from .nm{min-width:0}
+.fit .from .nm b{font-size:20px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.fit .from button{min-width:42px;height:42px}
 .dsec{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
 .dsec .lbl,.psec .lbl{margin:0 2px;min-height:18px}.dsec .lbl .nf{color:#b3261e;font-weight:650;text-align:right}
 .fit .dest{flex:1;min-height:0;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));grid-auto-rows:minmax(42px,1fr);gap:5px;overflow:auto;align-content:stretch}
@@ -731,7 +731,7 @@ function issueHtml(r) {
   const price = k => f == null ? "" : k === "full" ? rs(f) : k === "half" ? rs(halfOf(r, f)) : k === "stu" ? rs(stuOf(r)) : rs(lugOf(r));
   const cols = A.length <= 4 ? 2 : A.length <= 9 ? 3 : A.length <= 20 ? 4 : 5; // the stops share the space left; more stops, more columns
   const sub = (fi, i) => cols >= 5 || !kmOf(r, d.at, i) ? rs(fi) : `${rs(fi)} · ${kmOf(r, d.at, i)} km`; // no "0 km" on routes without km
-  return `<div class="from">${S.acc?.admin ? `<button type="button" data-a="prev" aria-label="Previous stop"${p === 0 ? " disabled" : ""}>‹</button>` : ""}<div class="nm">${S.ta ? "" : `<small>Bus is at · ஏறும் இடம்</small>`}<b class="${S.ta ? "ta" : ""}">${esc(stopName(r, d.at))}</b>${S.ta ? "" : `<small>${num(r.stops[d.at].km)} km on the route</small>`}</div>${p >= o.length - 2 ? `<button type="button" class="nx red" data-v="close">Close trip ${d.trip} ›</button>` : `<button type="button" class="nx${S.ta ? " ta" : ""}" data-a="next">${S.ta ? "அடுத்த ஸ்டேஜ்" : "Next"} ›</button>`}</div>
+  return `<div class="from">${S.acc?.admin ? `<button type="button" data-a="prev" aria-label="Previous stop"${p === 0 ? " disabled" : ""}>‹</button>` : ""}<div class="nm"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, d.at))}</b></div>${p >= o.length - 2 ? `<button type="button" class="nx red" data-v="close">Close trip ${d.trip} ›</button>` : `<button type="button" class="nx${S.ta ? " ta" : ""}" data-a="next">${S.ta ? "அடுத்த ஸ்டேஜ்" : "Next"} ›</button>`}</div>
   <section class="dsec"><div class="lbl"><span>Going to · இறங்கும் இடம்</span>${noFare ? `<span class="nf">${noFare === A.length ? "No fares from here · ask the office" : `${noFare} without fare · ask the office`}</span>` : `<span>${f != null ? `${kmOf(r, d.at, S.to)} km · full ${rs(f)}` : ""}</span>`}</div>
     <div class="dest" style="--cols:${cols}">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "No fare"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"${r.stops[i].m ? ` class="main" aria-description="Main stop"` : ""}><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${sub(fi, i)}</small></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div></section>
   <section class="psec"><div class="lbl"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பயணிகள் விவரம்" : "Passengers"}</span><button type="button" data-a="clr">Clear</button></div>
@@ -1543,7 +1543,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-19t (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-19u (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
