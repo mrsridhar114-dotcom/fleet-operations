@@ -51,7 +51,7 @@ export async function pushTrip(id) {
   if (!plate && t.busId) plate = (await q(`select data->>'plate' as p from tk_docs where coll = 'buses' and id = $1 and not deleted`, [t.busId]))[0]?.p || "";
   let sheet;
   try {
-    const r = await fleetCall("trip", { plate, date: t.date, trip: t.trip, amt: t.amt, cash: t.cash, upi: t.upi, tickets: t.tickets, pax: t.pax,
+    const r = await fleetCall("trip", { plate, date: t.date, trip: t.sheetTrip || t.trip, amt: t.amt, cash: t.cash, upi: t.upi, tickets: t.tickets, pax: t.pax,
       closedAt: t.closedAt || "", start: t.start || "", conductorName: t.conductorName || "" });
     sheet = SAY[r.result] || "not sent: " + (r.result || "no answer");
   } catch (e) { sheet = "not sent: " + (e.message || "link error"); }
