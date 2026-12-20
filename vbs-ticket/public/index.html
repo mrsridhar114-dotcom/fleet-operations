@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20r">
+<meta name="app-ver" content="2026-12-20s">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -809,7 +809,7 @@ function collLines() {
   const K = S.day.filter(k => !k.void && T.some(t => t.trip === k.trip)).sort((a, b) => a.seq - b.seq), sum = f => K.reduce((a, k) => a + f(k), 0);
   const no = k => k ? String(k.seq || Number(String(k.no).split("-").pop())) : "-", rt = t => (t.routeName || "").replace(/\s*[–-]\s*/, "–");
   const lastAt = T.at(-1)?.closedAt, L = [["COLLECTION REPORT", { size: 22, bold: true, align: "center" }],
-    ["", { cols: [[dmy(todayISO())], [hm(now), { align: "right" }]], size: 18 }],
+    ["", { pair: ["PRINTED ON", `${dmy(todayISO())} ${hm(now)}`], size: 17 }],
     ["", { pair: ["START", `${dmy(d.date)} ${d.startedAt ? hm(new Date(d.startedAt)) : ""}`], size: 17 }],
     ["", { pair: ["END", lastAt ? `${dmy(lastAt.slice(0, 10))} ${hm(new Date(lastAt))}` : "-"], size: 17 }],
     [`TICKET FROM ${no(K[0])} TO ${no(K.at(-1))}`, { size: 19, bold: true }], ["", { rule: true }],
@@ -1719,7 +1719,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20r (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20s (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
