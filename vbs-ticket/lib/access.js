@@ -16,7 +16,7 @@ export function accessOf(owner, rec) {
 const MASTERS = ["buses", "conductors", "ticketRoutes"]; // the office's lists
 
 // What a conductor downloads: the lists he needs, the conductors' own trips, and his own user record (not the admins').
-export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips" ? a.viewer || data?.byAcct === me.id : coll === "appUsers" ? data?.accountId === me.id : true);
+export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips" ? a.viewer || data?.byAcct === me.id : coll === "appUsers" ? data?.accountId === me.id : coll === "inspLog" ? false : true); // the inspection log: admins only
 export const readScope = a => a.office || a.viewer ? "all" : "own";
 
 // Each ticket is [no, time, from, to, full, half, student, luggage, amount, UPI, void reason, void time].
@@ -51,6 +51,13 @@ export function canWrite(a, me, op, coll, id, prev, next) {
     // A conductor carries on an open trip whoever started it on the machine (an admin, before the PIN was entered).
     if (prev.status === "closed") return same(prev, next) ? "" : "This trip is closed.";
     return ticketsKept(prev.tk, next.tk, true) ? "" : "Tickets already issued can't be changed, and only an admin can void a ticket.";
+  }
+  // The inspection log: each tap, PIN try and action on the inspection report, written by the machine. The conductor
+  // can only add entries (an entry sent twice is the same entry); only an admin can change or delete them.
+  if (coll === "inspLog") {
+    if (a.admin) return "";
+    if (!a.conductor || op === "delete" || next?.byAcct !== me.id) return no;
+    return !prev || same(prev, next) ? "" : no;
   }
   return no; // anything new is not allowed until a rule is added here
 }
