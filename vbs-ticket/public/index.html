@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21i">
+<meta name="app-ver" content="2026-12-21j">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -126,6 +126,7 @@ table.t.nw th,table.t.nw td{white-space:nowrap}table.t.nw td:last-child:not(.n){
 .bar .so.lg2{padding:8px 10px;flex:none}
 .bar .so[data-a="lang"]{background:#fff;color:#0b0d0f;border-color:#fff;font-weight:700} /* the language switch: white, so it reads as a button */
 .swr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sw{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;font-size:14px;text-align:left}.sw i{width:22px;height:22px;border-radius:6px;background:var(--c);flex:none}.sw[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
+.trainbar{background:#f59e0b;color:#1f1300;font-weight:800;text-align:center;padding:5px 8px;font-size:14px;letter-spacing:.3px}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .kv span{font-size:12.5px;color:var(--mut);display:block}.kv b{font-size:19px}
@@ -304,8 +305,8 @@ async function startLinked() {
   sub("ticketRoutes", L => { S.M.routes = L.filter(r => r.stops?.length >= 2).sort((a, b) => String(a.name).localeCompare(String(b.name))); });
   sub("appUsers", L => { S.M.users = L.filter(u => !u.shared); const rec = L.find(u => u.accountId === S.me.id); S.myRec = rec || null; S.acc = accessOf(rec); });
   sub("inspLog", L => { S.M.inspLog = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
-  sub("ticketTrips", L => { S.M.trips = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
-  S.db.collection("appMeta").doc("ticketing").onSnapshot(d => { S.M.settings = d.exists ? d.data() : {}; paint(); }, () => {});
+  sub("ticketTrips", L => { const R = L.filter(x => x.date >= shiftDay(todayISO(), -62)); S.M.trips = R.filter(x => !x.train); S.M.trainTrips = L.filter(x => x.train); }); // training trips are left out of everything but Office › Settings › Training
+  S.db.collection("appMeta").doc("ticketing").onSnapshot(d => { S.M.settings = d.exists ? d.data() : {}; applyReset(); paint(); }, () => {});
   setInterval(flush, 15000); window.addEventListener("online", () => { S.online = true; flush(); paint(); }); window.addEventListener("offline", () => { S.online = false; paint(); });
 }
 // Same roles as the server (lib/access.js): Admin (everything), Viewer (read only: running and closed trips, day
@@ -343,6 +344,7 @@ async function doFlush() {
       if (!now || now.at === it.at) await IDB.del("outbox", it.key);
       S.outbox = (await IDB.all("outbox").catch(() => [])).length; S.outErr = "";
     } catch (e) {
+      if (e?.status === 409) { await IDB.del("outbox", it.key); S.outbox = Math.max(0, S.outbox - 1); continue; } // opened before the office started fresh
       if (e?.code === "permission_denied" || e?.status === 403 || e?.status === 400) { // the server refused it: keep it out of the way and say so
         it.failed = e.message || "Refused"; await IDB.del("outbox", it.key); await IDB.put("kv", it, "failed-" + it.key); S.outbox = Math.max(0, S.outbox - 1); S.outErr = `Not accepted by the office server: ${it.failed}`;
       } else { S.online = navigator.onLine !== false; break; } // no signal: try again later, in the same order
@@ -367,20 +369,21 @@ const who = () => S.myRec?.name || S.me?.name || "";
 async function loadDay() {
   const t = todayISO(), all = await IDB.byDate(t).catch(() => []);
   const d = S.duty;
-  S.day = d ? all.filter(x => x.busId === d.busId && (x.dn || 1) === (d.dn || 1)).sort((a, b) => a.seq - b.seq) : [];
+  S.day = d ? all.filter(x => x.busId === d.busId && (x.dn || 1) === (d.dn || 1) && !!x.train === !!S.train).sort((a, b) => a.seq - b.seq) : [];
   S.trip = d ? S.day.filter(x => x.trip === d.trip) : [];
 }
 const tripTot = L => { const v = L.filter(x => !x.void); return { n: v.length, pax: v.reduce((a, x) => a + heads(x.cnt), 0), cash: v.filter(x => x.pay === "Cash").reduce((a, x) => a + x.amt, 0), upi: v.filter(x => x.pay === "UPI").reduce((a, x) => a + x.amt, 0), voids: L.length - v.length }; };
-async function closedTrips() { return ((await kvGet("trips-" + todayISO() + "-" + (S.duty?.busId || ""), [])) || []).filter(t => (t.dn || 1) === (S.duty?.dn || 1)); }
+const tripsKey = (date, bus) => (S.train ? "ttrips-" : "trips-") + date + "-" + bus; // training trips are kept apart
+async function closedTrips() { return ((await kvGet(tripsKey(todayISO(), S.duty?.busId || ""), [])) || []).filter(t => (t.dn || 1) === (S.duty?.dn || 1)); }
 // Trip n of this duty in the bus's Fleet Operations trip sheet: after the trips of earlier duties today.
 const sheetNo = () => (S.duty?.base || 0) + (S.duty?.trip || 0);
 async function startDuty(f) {
   const r = routeOf(f.routeId), dir = f.from === "b" ? -1 : 1, date = todayISO();
   // A duty starts at Trip 1. A later duty on the same bus today is duty 2, 3…: its trips get their own ids, and in the
   // trip sheet they come after the trips already there.
-  const prev = [...(S.M.trips || []).filter(x => x.busId === f.busId && x.date === date), ...((await kvGet("trips-" + date + "-" + f.busId, [])) || [])];
+  const prev = [...(S.train ? S.M.trainTrips || [] : S.M.trips || []).filter(x => x.busId === f.busId && x.date === date), ...((await kvGet(tripsKey(date, f.busId), [])) || [])];
   const dn = prev.length ? Math.max(...prev.map(x => x.dn || 1)) + 1 : 1, base = Math.max(0, ...prev.map(x => x.sheetTrip || x.trip || 0));
-  S.duty = { byAcct: S.me?.id || "", date, busId: f.busId, routeId: f.routeId, conductorId: f.conductorId || "", conductorName: f.conductorName || "", trip: 1, dn, base, dir, at: dir === 1 ? 0 : r.stops.length - 1, startedAt: nowISO() };
+  S.duty = { byAcct: S.me?.id || "", date, busId: f.busId, routeId: f.routeId, conductorId: f.conductorId || "", conductorName: f.conductorName || "", trip: 1, dn, base, dir, at: dir === 1 ? 0 : r.stops.length - 1, startedAt: nowISO(), ...(S.train ? { train: true } : {}) };
   await kvSet("duty", S.duty); S.to = null; S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.view = "issue"; await loadDay(); paint();
 }
 // Passengers on the bus now: tickets of this trip (not voided) boarded at or before the current stage and getting
@@ -396,7 +399,7 @@ const isConductorLogin = () => !!(S.me?.conductor || S.acc?.conductor);
 const tripAcct = () => isConductorLogin() ? S.me?.id || "" : S.duty?.byAcct || S.me?.id || "";
 // Whether closed trips go to Fleet Operations: the admin's switch in Office › Settings (off until switched on).
 const fleetOn = () => S.M.settings?.fleetPush === true;
-async function nextNo() { const m = S.machine; m.seq = (m.seq || 0) + 1; await kvSet("machine", m); return m.seq; }
+async function nextNo() { const m = S.machine, k = S.train ? "tseq" : "seq"; m[k] = (m[k] || 0) + 1; await kvSet("machine", m); return m[k]; } // training has its own numbers
 async function issue() {
   const d = S.duty, r = routeOf(d.routeId); if (!r || S.to == null) return;
   if (fareOf(r, d.at, S.to) == null) { toast("Fare not entered for this stop. Ask the office."); S.to = null; paint(); return; }
@@ -409,7 +412,7 @@ async function issue() {
 // The ticket for the stop and passengers chosen now. The preview draws it with the next number without using it up.
 function draftTicket(seq) {
   const d = S.duty, r = routeOf(d.routeId), at = new Date(), f = fareOf(r, d.at, S.to);
-  return { id: `${S.machine.id}-${seq}`, seq, no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id,
+  return { id: `${S.machine.id}-${S.train ? "T" : ""}${seq}`, seq, ...(S.train ? { train: true } : {}), no: `${S.machine.id}-${String(seq).padStart(5, "0")}`, machine: S.machine.id,
     date: todayISO(), time: hm(at), at: at.toISOString(), busId: d.busId, busPlate: busOf(d.busId)?.plate || "", routeId: r.id, routeName: r.name, trip: d.trip, dn: d.dn || 1, dir: d.dir,
     from: d.at, to: S.to, fromName: r.stops[d.at].n, toName: r.stops[S.to].n, fromTa: r.stops[d.at].ta || "", toTa: r.stops[S.to].ta || "",
     fromPr: r.stops[d.at].pn || "", toPr: r.stops[S.to].pn || "", fromPrTa: r.stops[d.at].pt || "", toPrTa: r.stops[S.to].pt || "", km: kmOf(r, d.at, S.to),
@@ -420,7 +423,7 @@ function previewTicket() {
   const d = S.duty, r = d && routeOf(d.routeId);
   if (!r || S.to == null) { toast(S.ta ? "இறங்கும் இடத்தைத் தேர்ந்தெடுக்கவும்." : "Choose where the passenger is going first."); return; }
   if (fareOf(r, d.at, S.to) == null) { toast("Fare not entered for this stop. Ask the office."); return; }
-  const src = draw(ticketLines(draftTicket((S.machine.seq || 0) + 1))).toDataURL();
+  const src = draw(ticketLines(draftTicket((S.machine[S.train ? "tseq" : "seq"] || 0) + 1))).toDataURL();
   dialog(`<h2>${S.ta ? "டிக்கெட் முன்னோட்டம்" : "Ticket preview"}</h2><div class="pv"><img src="${src}" alt="${S.ta ? "அச்சிடப்படும் டிக்கெட்" : "The ticket as it will print"}"></div>
     <div class="row" style="margin-top:12px"><button type="button" class="btn dark" data-x>${S.ta ? "மூடு" : "Close"}</button></div>`, (dl, close) => { dl.querySelector("[data-x]").onclick = close; });
 }
@@ -430,12 +433,12 @@ async function voidTicket(t, why) {
 }
 // The open (or closed) trip as one record: totals, and each ticket as [no, time, from, to, full, half, student, luggage, amount, UPI 1/0, void reason, void time].
 function tripDoc(status) {
-  const d = S.duty, r = routeOf(d.routeId), x = tripTot(S.trip), L = S.trip, dn = d.dn || 1, id = dn > 1 ? `${d.busId}_${d.date}_d${dn}t${d.trip}` : `${d.busId}_${d.date}_${d.trip}`;
+  const d = S.duty, r = routeOf(d.routeId), x = tripTot(S.trip), L = S.trip, dn = d.dn || 1, id = (dn > 1 ? `${d.busId}_${d.date}_d${dn}t${d.trip}` : `${d.busId}_${d.date}_${d.trip}`) + (S.train ? "_train" : "");
   return { id, busId: d.busId, busPlate: busOf(d.busId)?.plate || "", date: d.date, trip: d.trip, dn, sheetTrip: (d.base || 0) + d.trip, dir: d.dir, routeId: d.routeId, routeName: r?.name || "",
     stops: (r?.stops || []).map(s => [s.n, num(s.km)]), start: r?.stops[d.dir === 1 ? 0 : r.stops.length - 1]?.n || "", status,
     tickets: x.n, pax: x.pax, cash: x.cash, upi: x.upi, amt: x.cash + x.upi, voids: x.voids, firstNo: L[0]?.no || "", lastNo: L.at(-1)?.no || "",
     atStop: r?.stops[d.at]?.n || "", at: d.at, machine: S.machine.id, conductorId: d.conductorId, conductorName: d.conductorName, byAcct: tripAcct(), byName: who(),
-    insp: d.insp || [], openedAt: L[0]?.at || nowISO(), updatedOn: nowISO(), ...(status === "closed" ? { closedAt: nowISO() } : {}),
+    insp: d.insp || [], ...(S.train ? { train: true } : {}), openedAt: L[0]?.at || nowISO(), updatedOn: nowISO(), ...(status === "closed" ? { closedAt: nowISO() } : {}),
     tk: L.map(t => [t.seq, t.time, t.from, t.to, t.cnt.full, t.cnt.half, t.cnt.stu, t.cnt.lug, t.amt, t.pay === "UPI" ? 1 : 0, t.void?.reason || "", t.void?.at || ""]) };
 }
 async function sendTrip(status) { if (!S.duty || !S.trip.length && !(S.duty.insp || []).length && status === "open") return; const doc = tripDoc(status); await queue({ key: "trip:" + doc.id, op: "set", coll: "ticketTrips", id: doc.id, data: doc }, status === "closed"); return doc; }
@@ -448,7 +451,7 @@ function expandTrip(tr) {
 }
 async function closeTrip() {
   const d = S.duty, r = routeOf(d.routeId), doc = tripDoc("closed"), tripId = doc.id;
-  const key = "trips-" + d.date + "-" + d.busId, list = await kvGet(key, []); list.push({ ...doc, tk: undefined }); await kvSet(key, list);
+  const key = tripsKey(d.date, d.busId), list = await kvGet(key, []); list.push({ ...doc, tk: undefined }); await kvSet(key, list);
   await queue({ key: "trip:" + tripId, op: "set", coll: "ticketTrips", id: tripId, data: doc }, true); // the server sends the amount to Fleet Operations
   // Between trips: the next one starts only when the conductor chooses its starting place (home screen › Start a trip).
   d.lastClosed = { ...doc, tk: undefined, endAt: d.at, endName: r.stops[d.at]?.n || "" }; d.trip++; d.idle = true; d.insp = []; await kvSet("duty", d);
@@ -586,6 +589,7 @@ function draw(lines) {
 function ticketLines(t, dup) {
   const set = S.M.settings, L = [], fromTa = t.fromPrTa || t.fromTa, toTa = t.toPrTa || t.toTa, W3 = [0.44, 0.12, 0.44];
   L.push([set.company || "VBS", { size: 26, bold: true, align: "center" }]);
+  if (t.train) L.push(["TRAINING · NOT VALID", { size: 24, bold: true, align: "center" }]);
   if (dup) L.push(["DUPLICATE · நகல்", { size: 20, bold: true, align: "center" }]);
   L.push(["", { cols: [[dmy(t.date)], ["T No: " + (t.seq || Number(String(t.no).split("-").pop())), { align: "center", bold: true, size: 21 }], [t.pay === "UPI" ? "UPI" : "CASH", { align: "right", bold: true }]], size: 18, w: [0.34, 0.38, 0.28] }]);
   if (fromTa || toTa) L.push(["", { cols: [[fromTa || ""], [""], [toTa || "", { align: "right" }]], size: 19, ta: true, w: W3 }]);
@@ -663,7 +667,8 @@ function topBar(title, sub, right = "", home = false) {
   // The language switch is on every machine screen (on the home screen it is already in `right`).
   const lang = !S._onHome && S.view !== "office" && !S.acc?.viewer ? `<button type="button" class="so lg2" data-a="lang" aria-label="${S.ta ? "Show in English" : "Show in Tamil"}">${S.ta ? "English" : "தமிழ்"}</button>` : ""; // the same words as on the home screen
   S._onHome = false;
-  return `<header class="bar">${left}<div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span>${net}</div>${lang}${right}</header>`;
+  const tb = S.train && S.view !== "office" ? `<div class="trainbar" role="status">${S.ta ? "பயிற்சி முறை · டிக்கெட்டுகள் செல்லாது" : "TRAINING MODE · tickets are not valid"}</div>` : "";
+  return `<header class="bar">${left}<div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span>${net}</div>${lang}${right}</header>${tb}`;
 }
 let painting = false;
 /* ================= Tamil =================
@@ -939,7 +944,7 @@ function collLines() {
   const d = S.duty, T = [...(S._closed || [])].sort((a, b) => a.trip - b.trip), now = new Date(), money = v => String(Math.round(Number(v || 0)));
   const K = S.day.filter(k => !k.void && T.some(t => t.trip === k.trip)).sort((a, b) => a.seq - b.seq), sum = f => K.reduce((a, k) => a + f(k), 0);
   const no = k => k ? String(k.seq || Number(String(k.no).split("-").pop())) : "-", rt = t => routeOf(t.routeId)?.name || t.routeName || ""; // as named in the route master now
-  const lastAt = T.at(-1)?.closedAt, L = [["COLLECTION REPORT", { size: 22, bold: true, align: "center" }],
+  const lastAt = T.at(-1)?.closedAt, L = [...(S.train ? [["TRAINING · NOT VALID", { size: 22, bold: true, align: "center" }]] : []), ["COLLECTION REPORT", { size: 22, bold: true, align: "center" }],
     ["", { pair: ["PRINTED ON", `${dmy(todayISO())} ${hm(now)}`], size: 17 }],
     ["", { pair: ["START", `${dmy(d.date)} ${d.startedAt ? hm(new Date(d.startedAt)) : ""}`], size: 17 }],
     ["", { pair: ["END", lastAt ? `${dmy(lastAt.slice(0, 10))} ${hm(new Date(lastAt))}` : "-"], size: 17 }],
@@ -1062,7 +1067,7 @@ function sheetSay(st, onServer = true) {
   return st === "filled" ? "In the Fleet Operations trip sheet" : st === "sheet already sent" ? "Not added: today's trip sheet was already sent" : st === "trip after 5" ? "Not added: the trip sheet has 5 trips" : st === "moved" ? "Moved from Fleet Operations" : st.replace(/^not sent: /, "Not sent yet: ");
 }
 function dayHtml() {
-  const key = "trips-" + todayISO() + "-" + S.duty.busId, list = S._closed || [], cur = tripTot(S.trip), all = tripTot(S.day);
+  const key = tripsKey(todayISO(), S.duty.busId), list = S._closed || [], cur = tripTot(S.trip), all = tripTot(S.day);
   const sent = t => { if (S.acc?.conductor) return ""; const sv = (S.M.trips || []).find(x => x.id === t.id), st = sv?.sheet; return `<br><small class="${/^not sent/.test(st || "") ? "warnt" : "sub"}">${esc(sheetSay(st, !!sv))}</small>`; };
   const rows = list.map(t => `<tr><td>Trip ${t.trip}${sent(t)}</td><td class="n">${t.tickets}</td><td class="n">${t.pax}</td><td class="n">${rs(t.cash)}</td><td class="n">${rs(t.upi)}</td><td class="n"><b>${rs(t.amt)}</b></td></tr>`).join("") +
     (cur.n ? `<tr><td>Trip ${S.duty.trip} <span class="pill open">open</span></td><td class="n">${cur.n}</td><td class="n">${cur.pax}</td><td class="n">${rs(cur.cash)}</td><td class="n">${rs(cur.upi)}</td><td class="n"><b>${rs(cur.cash + cur.upi)}</b></td></tr>` : "");
@@ -1080,6 +1085,7 @@ function machineSetHtml() {
     ${run ? `<button type="button" data-v="list">${S.acc?.conductor ? `Tickets of trip ${S.duty.trip} · print again` : `Tickets of trip ${S.duty.trip} · print again or void`}</button>` : ""}
     <button type="button" data-a="printer">Printer · ${PR.ch ? "connected" : how === "none" ? "off" : how === "phone" ? "phone print" : "Bluetooth"}</button>
     ${S.acc?.conductor && run ? `<button type="button" data-a="handover">Hand the machine to the admin</button>` : ""}
+    ${S.acc?.conductor ? `<button type="button" data-a="${S.train ? "trainoff" : "trainon"}">${S.train ? (S.ta ? "பயிற்சி முறையை நிறுத்து" : "Leave training mode") : (S.ta ? "பயிற்சி முறை" : "Training mode")}</button>` : ""}
     ${S.acc?.admin && handedOver() ? `<button type="button" class="pri" data-a="handback">Give the machine back to the conductor</button>` : ""}
   </div>`;
 }
@@ -1210,7 +1216,7 @@ function repData() {
 // Inspection access log: per bus and duty, how often the report was tapped, wrong PINs, cancels, openings, ticket checks
 // and prints; then every entry in time order, wrong PINs and lock-outs marked.
 function inspLogData(R) {
-  const E = (S.M.inspLog || []).filter(e => (e.kind || "insp") === "insp" && e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const E = (S.M.inspLog || []).filter(e => (e.kind || "insp") === "insp" && !e.train && e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const is = (e, w) => e.action.startsWith(w), by = new Map();
   for (const e of E) { const k = (e.busPlate || "No duty") + "|" + (e.dn || 1); if (!by.has(k)) by.set(k, { plate: e.busPlate || "No duty", dn: e.dn || 1, L: [] }); by.get(k).L.push(e); }
   const n = (L, w) => L.filter(e => is(e, w)).length, cnt = L => [n(L, "Tapped"), n(L, "Wrong PIN"), n(L, "Cancelled"), n(L, "Correct PIN"), n(L, "Checked"), n(L, "Printed")];
@@ -1223,7 +1229,7 @@ function inspLogData(R) {
 // Send to office log: after each closed trip and day, did the conductor tap Send to office or Later; and sends from
 // the Print report screen. A "Later" or a question closed without an answer is marked.
 function sendLogData(R) {
-  const E = (S.M.inspLog || []).filter(e => e.kind === "send" && e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at))), by = new Map();
+  const E = (S.M.inspLog || []).filter(e => e.kind === "send" && !e.train && e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at))), by = new Map();
   for (const e of E) { const k = (e.busPlate || "-") + "|" + (e.dn || 1); if (!by.has(k)) by.set(k, { plate: e.busPlate || "-", dn: e.dn || 1, L: [] }); by.get(k).L.push(e); }
   const cnt = L => [L.filter(e => e.action === "Send to office" && e.detail !== "from Print report").length, L.filter(e => e.action === "Later").length, L.filter(e => e.action === "Closed without choosing").length, L.filter(e => e.detail === "from Print report").length];
   const G = [...by.values()], bad = e => e.action !== "Send to office";
@@ -1344,7 +1350,7 @@ function settingsHtml() {
     <label class="f" for="seUpiN">Name shown in the passenger's UPI app<input id="seUpiN" value="${esc(s.upiName || "")}" maxlength="40"></label>
     <button class="btn dark" type="submit">Save</button></form>
   ${busesCard()}${conductorsCard()}
-  ${themeCard()}${condViewCard()}${pinCard()}${ckPinCard()}${linkCard()}${usersCard()}`;
+  ${themeCard()}${condViewCard()}${pinCard()}${ckPinCard()}${trainCard()}${freshCard()}${linkCard()}${usersCard()}`;
 }
 const inp = (id, ph, extra = "") => `<input id="${id}" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="${ph}" aria-label="${ph}" ${extra}>`;
 // Buses: on the shared app the plate number is how Fleet Operations finds the bus for its trip sheet.
@@ -1406,6 +1412,20 @@ function ckPinCard() {
     <p class="sub">The checker enters this PIN on the ticket machine to open the inspection report during a trip. It is different from the conductor PIN; don't give it to conductors. ${set ? "Set." : "<b>Not set yet:</b> the inspection report can't be opened until you set it."} The PIN is 2 digits.</p>
     <div class="row"><input id="newCkPin" type="password" inputmode="numeric" maxlength="2" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 2-digit checker PIN" aria-label="New checker PIN"><button type="button" class="btn dark" data-a="ckpinset">${set ? "Change PIN" : "Set PIN"}</button></div></div>`;
 }
+// Training: the PIN that turns training mode on, and the training tickets sent to the office so far.
+function trainCard() {
+  const set = !!S.M.settings?.trainPin?.h, T = S.M.trainTrips || [], n = T.reduce((x, t) => x + (t.tickets || 0), 0);
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Training</h3>
+    <p class="sub">On a machine, Settings › Training mode opens with this PIN (only when no duty is open). Training tickets print "TRAINING · NOT VALID", have their own numbers, and are left out of every report and Fleet Operations. ${set ? "" : "<b>Not set yet.</b> "}The PIN is 2 digits.</p>
+    <div class="row"><input id="newTrPin" type="password" inputmode="numeric" maxlength="2" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 2-digit training PIN" aria-label="New training PIN"><button type="button" class="btn dark" data-a="trpinset">${set ? "Change PIN" : "Set PIN"}</button></div>
+    <div class="lg"><div class="i"><b>Training tickets in the office: ${n}</b><span>${T.length} trip${T.length === 1 ? "" : "s"}</span></div><button type="button" class="btn red" data-a="trremove"${T.length ? "" : " disabled"}>Remove</button></div></div>`;
+}
+// Start fresh: delete every trip and ticket (they were for testing) and number from 1 again on every machine.
+function freshCard() {
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Start fresh</h3>
+    <p class="sub">Deletes every trip and ticket issued so far, on the office server and on every machine, and tickets start again from T No 1. Routes, buses, conductors, settings and logs stay. Use this once testing is over.</p>
+    <div class="row"><input id="freshWord" autocomplete="off" autocapitalize="characters" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><button type="button" class="btn red" data-a="fresh">Delete all tickets</button></div></div>`;
+}
 // Admins: their own logins for VBS Ticket (user ID and password), separate from Fleet Operations.
 function usersCard() {
   const U = [...(S.M.users || [])].filter(u => u.role === "Admin" || u.role === "Viewer").sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -1445,32 +1465,70 @@ async function pinHash(pin, salt, it) {
 function ckLog(action, detail = "", kind = "insp") {
   try {
     const d = onDuty() ? S.duty : S._lastEnded || null, r = d && routeOf(d.routeId), now = new Date(), id = `${S.machine?.id || "m"}_${now.getTime()}_${uid()}`;
-    const e = { id, kind, date: todayISO(), time: hm(now), at: now.toISOString(), action, detail: String(detail || "").slice(0, 200), machine: S.machine?.id || "", byAcct: S.me?.id || "", byName: who(),
+    const e = { id, kind, ...(S.train ? { train: true } : {}), date: todayISO(), time: hm(now), at: now.toISOString(), action, detail: String(detail || "").slice(0, 200), machine: S.machine?.id || "", byAcct: S.me?.id || "", byName: who(),
       busId: d?.busId || "", busPlate: (d && busOf(d.busId)?.plate) || "", dn: d?.dn || 1, trip: d && !d.idle ? d.trip : 0, stage: d && !d.idle && r ? r.stops[d.at]?.n || "" : "", conductorName: d?.conductorName || "" };
     queue({ key: "ck:" + id, op: "set", coll: "inspLog", id, data: e }, true).catch(() => {});
   } catch {}
 }
-function checkerPin() {
-  const L = (en, ta) => S.ta ? ta : en, P = S.M.settings?.checkerPin;
-  ckLog("Tapped Inspection report");
-  if (!P?.h) return ckLog("PIN not set yet"), toast(L("The admin hasn't set the checker PIN yet.", "நிர்வாகி இன்னும் பரிசோதகர் PIN அமைக்கவில்லை."));
+// A 2-digit PIN pad: the second digit opens, or says the PIN is wrong. Used for the checker PIN and the training PIN.
+function pinPad({ P, title, sub, log = () => {}, ok }) {
+  const L = (en, ta) => S.ta ? ta : en;
   let pin = "", wrong = 0, busy = false;
-  dialog(`<h2>${L("Checker PIN", "பரிசோதகர் PIN")}</h2><p class="sub">${L("For the checker only", "பரிசோதகருக்கு மட்டும்")}</p>
+  dialog(`<h2>${title}</h2><p class="sub">${sub}</p>
     <div class="ckdots" aria-live="polite"></div><p class="sub ckmsg" aria-live="polite"></p>
     <div class="ckpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join("")}<button type="button" data-x class="ckx">${L("Cancel", "ரத்து")}</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="${L("Delete", "அழி")}">⌫</button></div>`, (d, close) => {
     const dots = d.querySelector(".ckdots"), msg = d.querySelector(".ckmsg");
     const show = () => dots.textContent = pin ? "●".repeat(pin.length) : "–";
     show();
-    d.querySelector("[data-x]").onclick = () => { ckLog("Cancelled the PIN", pin ? `${pin.length} digit typed` : "nothing typed"); close(); };
-    // The second digit opens the report, or says the PIN is wrong.
+    d.querySelector("[data-x]").onclick = () => { log("Cancelled the PIN", pin ? `${pin.length} digit typed` : "nothing typed"); close(); };
     const check = async () => {
-      busy = true; let ok = false; try { ok = (await pinHash(pin, P.s, P.it)) === P.h; } catch { ok = false; } busy = false;
-      if (ok) { close(); ckLog("Correct PIN · opened"); S._ckOk = true; S._ckAt = Date.now(); S._ckFar = []; S._ckRes = null; S._ckN = 0; S.view = "insp"; paint(); return; }
-      wrong++; ckLog("Wrong PIN", `try ${wrong}`); pin = ""; show();
+      busy = true; let good = false; try { good = (await pinHash(pin, P.s, P.it)) === P.h; } catch { good = false; } busy = false;
+      if (good) { close(); ok(); return; }
+      wrong++; log("Wrong PIN", `try ${wrong}`); pin = ""; show();
       msg.textContent = L("Wrong PIN. After 3 incorrect PINs the machine will be locked.", "தவறான PIN. 3 முறை தவறான PIN உள்ளிட்டால் மெஷின் பூட்டப்படும்.");
     };
     d.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (busy) return; const k = b.dataset.k; pin = k === "del" ? pin.slice(0, -1) : (pin + k).slice(0, 2); msg.textContent = ""; show(); if (pin.length === 2) check(); });
   });
+}
+function checkerPin() {
+  const L = (en, ta) => S.ta ? ta : en, P = S.M.settings?.checkerPin;
+  ckLog("Tapped Inspection report");
+  if (!P?.h) return ckLog("PIN not set yet"), toast(L("The admin hasn't set the checker PIN yet.", "நிர்வாகி இன்னும் பரிசோதகர் PIN அமைக்கவில்லை."));
+  pinPad({ P, title: L("Checker PIN", "பரிசோதகர் PIN"), sub: L("For the checker only", "பரிசோதகருக்கு மட்டும்"), log: (a, d) => ckLog(a, d),
+    ok: () => { ckLog("Correct PIN · opened"); S._ckOk = true; S._ckAt = Date.now(); S._ckFar = []; S._ckRes = null; S._ckN = 0; S.view = "insp"; paint(); } });
+}
+// Training mode on this machine: opened with the training PIN, only when no duty is open. Tickets are marked TRAINING,
+// numbered on their own (T No from 1), kept apart from the real ones, left out of every report and never sent to Fleet
+// Operations. Leaving training clears them from the machine; the admin removes them from the office (Office › Settings).
+function trainOn() {
+  const L = (en, ta) => S.ta ? ta : en, P = S.M.settings?.trainPin;
+  if (onDuty()) return toast(L("Close the day first, then start training.", "முதலில் டியூட்டி முடிக்கவும், பிறகு பயிற்சி தொடங்கவும்."));
+  if (!P?.h) return toast(L("The admin hasn't set the training PIN yet.", "நிர்வாகி இன்னும் பயிற்சி PIN அமைக்கவில்லை."));
+  pinPad({ P, title: L("Training PIN", "பயிற்சி PIN"), sub: L("Tickets in training are not valid and are removed later.", "பயிற்சி டிக்கெட்டுகள் செல்லாது; பின்னர் நீக்கப்படும்."), log: (a, d) => ckLog(a, d, "train"),
+    ok: async () => { S.train = true; S.machine.tseq = 0; await kvSet("machine", S.machine); await kvSet("train", true); ckLog("Training mode on", "", "train"); await loadDay(); S.view = "home"; paint(); toast(L("Training mode is on.", "பயிற்சி முறை இயக்கப்பட்டது.")); } });
+}
+async function trainOff() {
+  const L = (en, ta) => S.ta ? ta : en;
+  if (onDuty()) return toast(L("Close the training day first.", "முதலில் பயிற்சி டியூட்டியை முடிக்கவும்."));
+  for (const t of await IDB.all("tickets").catch(() => [])) if (t.train) await IDB.del("tickets", t.id);
+  for (const b of S.M.buses) await kvSet("ttrips-" + todayISO() + "-" + b.id, []);
+  ckLog("Training mode off", "", "train");
+  S.train = false; S.machine.tseq = 0; await kvSet("machine", S.machine); await kvSet("train", false); await loadDay(); S.view = "home"; paint();
+  toast(L("Training mode is off. Training tickets are cleared from this machine.", "பயிற்சி முறை முடிந்தது. பயிற்சி டிக்கெட்டுகள் இந்த மெஷினிலிருந்து நீக்கப்பட்டன."));
+}
+// Start fresh (the admin, Office › Settings): the machine clears its tickets, trips and duty and numbers from 1 again.
+async function applyReset() {
+  const at = S.M.settings?.resetAt; if (!at || !S.machine) return;
+  const seen = await kvGet("resetSeen", null); if (seen === at) return;
+  await kvSet("resetSeen", at);
+  if (seen === null && !(await IDB.all("tickets").catch(() => [])).length) return; // a new machine: nothing to clear
+  for (const t of await IDB.all("tickets").catch(() => [])) await IDB.del("tickets", t.id);
+  for (const it of await IDB.all("outbox").catch(() => [])) if (it.coll === "ticketTrips") await IDB.del("outbox", it.key);
+  for (const b of S.M.buses) { await kvSet("trips-" + todayISO() + "-" + b.id, []); await kvSet("ttrips-" + todayISO() + "-" + b.id, []); }
+  S.machine.seq = 0; S.machine.tseq = 0; await kvSet("machine", S.machine);
+  S.duty = null; await kvSet("duty", null); S._closed = []; S.train = false; await kvSet("train", false); S.view = "home";
+  S.outbox = (await IDB.all("outbox").catch(() => [])).length; await loadDay(); paint();
+  toast(S.ta ? "அலுவலகம் புதிதாகத் தொடங்கியது: டிக்கெட் எண் மீண்டும் 1 முதல்." : "The office started fresh: tickets start again from T No 1.", 5000);
 }
 function upiDialog() {
   const r = routeOf(S.duty.routeId), amt = amountOf(r, S.duty.at, S.to, S.cnt), link = upiLink(amt, `Ticket ${S.machine.id}-${(S.machine.seq || 0) + 1} ${busOf(S.duty.busId)?.plate || ""}`);
@@ -1797,6 +1855,16 @@ document.addEventListener("click", async e => {
         toast(`${name} can sign in as ${role === "Admin" ? "admin" : "viewer"} with ${r.login}`, 4000); paint(); }
       catch (er) { b.disabled = false; m.innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }
     else if (a === "inbustoggle") { if (!S.acc?.admin) return; const on = S.M.settings?.showInBus !== false; b.disabled = true; try { await saveSettings({ showInBus: !on }); toast(on ? "Passengers in bus is now hidden from the conductor." : "Passengers in bus is now shown to the conductor."); paint(); } finally { b.disabled = false; } }
+    else if (a === "trainon") trainOn();
+    else if (a === "trainoff") { dialog(`<h2>${S.ta ? "பயிற்சி முறையை நிறுத்தவா?" : "Leave training mode?"}</h2><p class="sub">${S.ta ? "பயிற்சி டிக்கெட்டுகள் இந்த மெஷினிலிருந்து நீக்கப்படும்." : "The training tickets are cleared from this machine. The admin removes them from the office."}</p><div class="row"><button type="button" class="btn" data-x>${S.ta ? "ரத்து" : "Cancel"}</button><button type="button" class="btn dark" data-ok>${S.ta ? "நிறுத்து" : "Leave training"}</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); trainOff(); }; }); }
+    else if (a === "trpinset") { const v = $("newTrPin").value.trim(); if (!/^\d{2}$/.test(v)) return toast("The training PIN is 2 digits.");
+      b.disabled = true; try { const salt = hexOf(crypto.getRandomValues(new Uint8Array(16))), it = 150000; await saveSettings({ trainPin: { s: salt, it, h: await pinHash(v, salt, it) } }); toast("Training PIN saved."); paint(); } finally { b.disabled = false; } }
+    else if (a === "trremove") { const T = S.M.trainTrips || []; if (!T.length) return toast("No training tickets.");
+      dialog(`<h2>Remove training tickets?</h2><p class="sub">${T.length} training trip${T.length === 1 ? "" : "s"} with ${T.reduce((x, t) => x + (t.tickets || 0), 0)} tickets. They go to Recently deleted for 30 days.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Remove</button></div>`, (d, close) => {
+        d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); let n = 0; for (const t of T) { try { await S.db.collection("ticketTrips").doc(t.id).delete(); n++; } catch {} } toast(`Removed ${n} training trip${n === 1 ? "" : "s"}.`); paint(); }; }); }
+    else if (a === "fresh") { if (($("freshWord")?.value || "").trim().toUpperCase() !== "DELETE") return toast("Type DELETE to confirm.");
+      dialog(`<h2>Delete every ticket?</h2><p class="sub">All trips and tickets on every machine are deleted and numbering starts again from T No 1. Routes, buses, settings and logs stay. The trips can be brought back from Recently deleted for 30 days.</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn red" data-ok>Delete all tickets</button></div>`, (d, close) => {
+        d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); try { const r = await api("db", { op: "resetTickets" }); await saveSettings({ resetAt: nowISO() }); toast(`Started fresh: ${r.trips} trip${r.trips === 1 ? "" : "s"} deleted. Machines number from 1 when they next get the settings.`, 5000); paint(); } catch (e) { toast(e.message || "Couldn't start fresh"); } }; }); }
     else if (a === "ckpinset") { const v = $("newCkPin").value.trim(); if (!/^\d{2}$/.test(v)) return toast("The checker PIN is 2 digits.");
       b.disabled = true; try { const salt = hexOf(crypto.getRandomValues(new Uint8Array(16))), it = 150000; await saveSettings({ checkerPin: { s: salt, it, h: await pinHash(v, salt, it) } }); toast("Checker PIN saved."); paint(); } finally { b.disabled = false; } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("The PIN is 4 digits"); b.disabled = true; try { await api("auth", { action: "conductorpinset", pin: v }); S.office.pinReady = true; toast("Conductor PIN saved. Give it to the conductors.", 4000); } catch (er) { toast(er.message, 4200); } paint(); }
@@ -1945,7 +2013,9 @@ document.addEventListener("change", async e => {
 async function boot() {
   S.machine = await kvGet("machine", null);
   if (!S.machine) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; S.machine = { id: [...crypto.getRandomValues(new Uint8Array(4))].map(x => A[x % A.length]).join(""), seq: 0 }; await kvSet("machine", S.machine); }
+  applyReset(); // the office may have started fresh while this machine was away
   if (APP) { const p = await kvGet("appPrinter", null); if (p?.address) { PR.ch = { app: true }; PR.name = p.name; } }
+  S.train = !!(await kvGet("train", false));
   S.ta = !!(await kvGet("ta", false)); try { localStorage.setItem("vt-ta", S.ta ? "1" : "0"); } catch {} S._printHow = await kvGet("printHow", "bt"); S._lastDuty = await kvGet("lastDuty", null);
   S.duty = await kvGet("duty", null);
   if (S.duty && S.duty.date !== todayISO()) { S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, conductorId: S.duty.conductorId, dir: 1 }; S.duty = null; await kvSet("duty", null); }
