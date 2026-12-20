@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20n">
+<meta name="app-ver" content="2026-12-20o">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -91,6 +91,8 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .paybar .tot{flex:none;min-width:64px;display:flex;flex-direction:column;justify-content:center;text-align:right}.paybar .tot b{font-size:22px;line-height:1}.paybar .tot span{font-size:11.5px;color:var(--mut)}
 .paybar .big{height:54px;font-size:15px;line-height:1.15;padding:0 8px;flex:1 1 0;min-width:86px}
 .paybar .pvb{flex:none;width:50px;height:54px;border-radius:10px;border:1px solid var(--line);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;color:var(--ink)}.paybar .pvb span{font-size:10.5px;font-weight:700;line-height:1}.paybar .pvb:disabled{opacity:.4}
+.prow{display:flex;gap:8px;margin-top:10px}.prow>button:first-child{flex:1;min-width:0;height:54px}
+.eyeb{flex:none;width:58px;height:54px;border-radius:10px;border:1px solid var(--line);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;color:var(--ink)}.eyeb span{font-size:11px;font-weight:700;line-height:1}
 .pv{background:#eef0f2;border-radius:10px;padding:10px;max-height:62vh;overflow:auto;text-align:center}.pv img{width:100%;max-width:300px;background:#fff;box-shadow:0 1px 4px #0002}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tile{min-height:116px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 8px;text-align:center}
@@ -539,7 +541,7 @@ function tripLines(x) {
 }
 // Prints only on a printer that is set up. Without one nothing pops up: the ticket or trip is saved and a message says
 // it wasn't printed. Returns "" when it printed, or that message. A printer is connected in Menu › Printer.
-const NO_PRINTER = "Not printed: no printer connected. Set one up in Menu › Printer.";
+const NO_PRINTER = "Not printed: no printer connected. Set one up in Settings › Printer.";
 async function printCanvas(cv, quiet = false) {
   const how = (await kvGet("printHow", "bt")) || "bt", say = m => { if (!quiet) toast(m, 4200); return m; };
   if (how === "none") return "";
@@ -614,7 +616,7 @@ const TA = {
   "Not connected": "இணைக்கப்படவில்லை", "How tickets print": "டிக்கெட் அச்சிடும் முறை", "Bluetooth": "ப்ளூடூத்", "Phone print": "போன் வழியாக அச்சு", "Don't print": "அச்சிட வேண்டாம்",
   "This browser can't use Bluetooth. Open VBS Ticket in Chrome on Android, or use Phone print.": "இந்த பிரவுசரில் ப்ளூடூத் வேலை செய்யாது. Android போனில் Chrome-ல் VBS Ticket-ஐத் திறக்கவும், அல்லது போன் வழியாக அச்சு பயன்படுத்தவும்.",
   "Connect printer": "பிரிண்டரை இணை", "Test print": "சோதனை அச்சு", "Done": "முடிந்தது", "Start a duty": "டியூட்டி தொடங்கு",
-  "Not printed: no printer connected. Set one up in Menu › Printer.": "அச்சிடவில்லை: பிரிண்டர் இணைக்கப்படவில்லை. மெனு › பிரிண்டர்-ல் அமைக்கவும்.",
+  "Not printed: no printer connected. Set one up in Settings › Printer.": "அச்சிடவில்லை: பிரிண்டர் இணைக்கப்படவில்லை. அமைப்புகள் › பிரிண்டர்-ல் அமைக்கவும்.",
   "Between trips": "டிரிப்களுக்கு இடையில்", "Inspection report": "பரிசோதனை அறிக்கை", "Checker": "பரிசோதகர்", "Checked at": "சோதித்த இடம்", "Passengers counted": "எண்ணிய பயணிகள்",
   "Remarks": "குறிப்பு", "Save and print": "சேமித்து அச்சிடு", "Show this trip's tickets to the checker": "இந்த டிரிப் டிக்கெட்டுகளை பரிசோதகருக்குக் காட்டு", "Today's inspections": "இன்றைய பரிசோதனைகள்",
   "No inspections today.": "இன்று பரிசோதனை இல்லை.", "Name or number": "பெயர் அல்லது எண்", "‹ Back to the inspection report": "‹ பரிசோதனை அறிக்கைக்குத் திரும்பு",
@@ -624,7 +626,7 @@ const TA = {
   "Passenger got down before paying": "பணம் தராமல் பயணி இறங்கினார்", "Other": "மற்றவை", "Reason": "காரணம்", "Keep ticket": "டிக்கெட்டை வைத்திரு", "Void ticket": "ரத்து செய்",
   "Starting place": "புறப்படும் இடம்", "Going towards": "செல்லும் திசை", "Close the day": "டியூட்டி முடி", "Collection today": "இன்றைய வசூல்", "No tickets yet today.": "இன்று இன்னும் டிக்கெட் இல்லை.",
   "Close the day?": "டியூட்டி முடிக்கவா?", "Cancel": "வேண்டாம்", "Sign out?": "வெளியேறவா?", "Close": "மூடு", "Back": "பின்செல்",
-  "Settings": "அமைப்புகள்", "‹ Settings": "‹ அமைப்புகள்", "Tickets of trip": "டிரிப் டிக்கெட்டுகள்",
+  "View": "பார்", "Day summary": "நாள் சுருக்கம்", "View the trip summary on screen": "டிரிப் சுருக்கத்தைத் திரையில் பார்", "View the day summary on screen": "நாள் சுருக்கத்தைத் திரையில் பார்", "Settings": "அமைப்புகள்", "‹ Settings": "‹ அமைப்புகள்", "Tickets of trip": "டிரிப் டிக்கெட்டுகள்",
   "Show the ticket screen in English": "டிக்கெட் திரையை ஆங்கிலத்தில் காட்டு", "Paid by and print": "பணம் செலுத்தும் முறை, அச்சிடு"
 };
 const TA_RX = [
@@ -640,7 +642,7 @@ const TA_RX = [
 const TA_PART = [
   [/ · (\d+) to send/g, " · $1 அனுப்ப உள்ளது"], [/^Online\b/, "இணைப்பில்"], [/^No signal\b/, "சிக்னல் இல்லை"], [/^Connected: /, "இணைக்கப்பட்டது: "], [/ · machine (\S+)/, " · மெஷின் $1"],
   [/(\d+) tickets · (\d+) passengers ticketed so far/, "$1 டிக்கெட் · இதுவரை $2 பயணிகளுக்கு டிக்கெட்"], [/ · now at /, " · இப்போது "], [/\bdifference\b/g, "வித்தியாசம்"],
-  [/^Inspection saved/, "பரிசோதனை சேமிக்கப்பட்டது"], [/Not printed: no printer connected\. Set one up in Menu › Printer\./, "அச்சிடவில்லை: பிரிண்டர் இணைக்கப்படவில்லை. மெனு › பிரிண்டர்-ல் அமைக்கவும்."], [/Not printed:/, "அச்சிடவில்லை:"],
+  [/^Inspection saved/, "பரிசோதனை சேமிக்கப்பட்டது"], [/Not printed: no printer connected\. Set one up in Settings › Printer\./, "அச்சிடவில்லை: பிரிண்டர் இணைக்கப்படவில்லை. அமைப்புகள் › பிரிண்டர்-ல் அமைக்கவும்."], [/Not printed:/, "அச்சிடவில்லை:"],
   [/No closed trips yet/, "முடிந்த டிரிப் இல்லை"], [/(\d+) closed trips?/, "முடிந்த டிரிப் $1"], [/\btrip (\d+) running/, "டிரிப் $1 நடக்கிறது"],
   [/\. The ticket stays on record with the reason and is not counted\./, ". டிக்கெட் காரணத்துடன் பதிவில் இருக்கும், கணக்கில் சேராது."], [/The open trip still has tickets: close it first so it is counted in the trip sheet\./, " நடக்கும் டிரிப்பில் டிக்கெட் உள்ளது: முதலில் அதை முடிக்கவும்."],
   [/^today · /, "இன்று · "], [/^Today · /, "இன்று · "], [/ · today$/, " · இன்று"], [/\bTrip (\d+) closed with /, "டிரிப் $1 முடிந்தது · "], [/^Trips today/, "இன்றைய டிரிப்கள்"], [/^Total income:/, "மொத்த வருமானம்:"],
@@ -706,6 +708,7 @@ function drawScreen() {
   if (S.view === "printer") return app.innerHTML = topBar("Printer", PR.ch ? "Connected: " + PR.name : "Not connected") + `<main>${printerHtml()}</main>`;
   const err = S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : "", toHome = `<button type="button" class="btn" data-v="home">‹ Home</button>`;
   // For now the conductor also sees all the office reports (Print report › All reports), until we decide which stay.
+  if (S.view === "reports" && S.acc?.conductor) S.view = "report";
   if (S.view === "reports") return app.innerHTML = topBar("Reports", roleName()) + `<main>${toHome}${reportsHtml()}</main>`;
   if (!onDuty()) {
     if (S.view === "duty") return app.innerHTML = dutyHtml();
@@ -783,16 +786,26 @@ function inspLines(i) {
     ...(i.remarks ? [["Remarks: " + i.remarks, { size: 20 }]] : []), [i.conductorName ? "Conductor: " + i.conductorName : "", { size: 20 }], ["", { rule: true }], ["Checker's signature", { size: 20 }], ["", { rule: true }]];
 }
 // Print report: the day so far (closed trips and the one running), or the running trip so far.
+function dayLines() {
+  const L = S._closed || [], x = tripTot(S.day);
+  return [[S.M.settings.company || "VBS", { size: 28, bold: true, align: "center" }], [`Day summary · ${dmy(todayISO())}`, { size: 24, bold: true, align: "center" }], [busOf(S.duty.busId)?.plate || "", { size: 20, align: "center" }], ["", { rule: true }], ...L.map(t => ["", { pair: [`Trip ${t.trip} · ${t.tickets} tk`, rs(t.amt)] }]), ...(S.duty && !S.duty.idle && S.trip.length ? [["", { pair: [`Trip ${S.duty.trip} · ${tripTot(S.trip).n} tk (running)`, rs(tripTot(S.trip).cash + tripTot(S.trip).upi)] }]] : []), ["", { rule: true }], ["", { pair: ["Cash", rs(x.cash)] }], ["", { pair: ["UPI", rs(x.upi)] }], ["", { pair: ["TOTAL", rs(x.cash + x.upi)], size: 30, bold: true }], ["", { pair: ["Passengers", String(x.pax)] }]];
+}
+// View a summary on the screen instead of printing it, to save paper.
+function viewSlip(lines, title) {
+  const src = draw(lines).toDataURL();
+  dialog(`<h2>${esc(title)}</h2><div class="pv"><img src="${src}" alt="${esc(title)}"></div><div class="row" style="margin-top:12px"><button type="button" class="btn dark" data-x>Close</button></div>`, (dl, close) => { dl.querySelector("[data-x]").onclick = close; });
+}
+const eyeBtn = (a, what) => `<button type="button" class="eyeb" data-a="${a}" aria-label="View the ${what} on screen">${ICON.eye}<span>View</span></button>`;
 function reportHtml() {
-  const more = `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
+  const more = S.acc?.conductor ? "" : `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
       <button type="button" class="btn dark" style="width:100%;margin-top:10px" data-v="reports">Open all reports</button></div>`;
   const d = onDuty() ? S.duty : null; if (!d) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>` + more;
   const run = !d.idle, x = tripTot(S.trip), all = tripTot(S.day);
   return `${run ? `<div class="card"><h2>Trip ${d.trip} so far</h2><div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(x.cash + x.upi)}</b></div><div><span>Tickets · passengers</span><b>${x.n} · ${x.pax}</b></div></div>
-      <button type="button" class="big" style="width:100%;flex:none;margin-top:10px" data-a="printcur">Print trip ${d.trip} summary</button></div>` : ""}
+      <div class="prow"><button type="button" class="big" data-a="printcur">Print trip ${d.trip} summary</button>${eyeBtn("viewcur", "trip summary")}</div></div>` : ""}
     <div class="card"><h2>Today so far</h2><p class="sub">${esc(busOf(d.busId)?.plate || "")} · ${dmy(todayISO())} · ${(S._closed || []).length ? `${(S._closed || []).length} closed trip${(S._closed || []).length === 1 ? "" : "s"}` : "No closed trips yet"}${run ? ` · trip ${d.trip} running` : ""}</p>
       <div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(all.cash + all.upi)}</b></div><div><span>Tickets · passengers</span><b>${all.n} · ${all.pax}</b></div></div>
-      <button type="button" class="${run ? "btn dark" : "big"}" style="width:100%;flex:none;margin-top:10px" data-a="printday">Print day summary</button></div>` + more;
+      <div class="prow"><button type="button" class="${run ? "btn dark" : "big"}" data-a="printday">Print day summary</button>${eyeBtn("viewday", "day summary")}</div></div>` + more;
 }
 const roleName = () => S.acc?.admin ? "Admin" : S.acc?.viewer ? "Viewer · read only" : "Conductor";
 // During a trip the conductor can hand the machine to an admin, who signs in, makes changes and gives it back. The
@@ -892,7 +905,7 @@ function dayHtml() {
   return `<div class="card"><h2>Today · ${esc(busOf(S.duty.busId)?.plate || "")}</h2><p class="sub">${dmy(todayISO())}${S.duty.conductorName ? " · " + esc(S.duty.conductorName) : ""}</p>
     <div class="kv" style="margin-top:10px"><div><span>Collection today</span><b>${rs(all.cash + all.upi)}</b></div><div><span>Passengers</span><b>${all.pax}</b></div><div><span>Cash</span><b>${rs(all.cash)}</b></div><div><span>UPI</span><b>${rs(all.upi)}</b></div></div></div>
   <div class="card"><h3>Trips</h3><div class="scroll"><table class="t"><thead><tr><th>Trip</th><th class="n">Tickets</th><th class="n">Pax</th><th class="n">Cash</th><th class="n">UPI</th><th class="n">Total</th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="sub">No tickets yet today.</td></tr>`}</tbody></table></div></div>
-  <div class="row"><button type="button" class="btn" data-a="printday">Print day summary</button><button type="button" class="btn" data-a="csvday">Download (CSV)</button></div>
+  <div class="row"><button type="button" class="btn" data-a="printday">Print day summary</button>${eyeBtn("viewday", "day summary")}<button type="button" class="btn" data-a="csvday">Download (CSV)</button></div>
   <button type="button" class="big" style="width:100%;flex:none" data-a="endduty">Close the day</button>`;
 }
 // Settings (a tile on the home screen): the trip's tickets to print again (an admin can also void them), the printer,
@@ -1455,7 +1468,9 @@ document.addEventListener("click", async e => {
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
     else if (a === "closetrip") { b.disabled = true; await closeTrip(); S._closed = await closedTrips(); paint(); }
     else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); endDuty(); }; }); }
-    else if (a === "printday") { const L = S._closed || [], x = tripTot(S.day); printCanvas(draw([[S.M.settings.company || "VBS", { size: 28, bold: true, align: "center" }], [`Day summary · ${dmy(todayISO())}`, { size: 24, bold: true, align: "center" }], [busOf(S.duty.busId)?.plate || "", { size: 20, align: "center" }], ["", { rule: true }], ...L.map(t => ["", { pair: [`Trip ${t.trip} · ${t.tickets} tk`, rs(t.amt)] }]), ...(S.duty && !S.duty.idle && S.trip.length ? [["", { pair: [`Trip ${S.duty.trip} · ${tripTot(S.trip).n} tk (running)`, rs(tripTot(S.trip).cash + tripTot(S.trip).upi)] }]] : []), ["", { rule: true }], ["", { pair: ["Cash", rs(x.cash)] }], ["", { pair: ["UPI", rs(x.upi)] }], ["", { pair: ["TOTAL", rs(x.cash + x.upi)], size: 30, bold: true }], ["", { pair: ["Passengers", String(x.pax)] }]])); }
+    else if (a === "printday") { const note = await printCanvas(draw(dayLines()), true); if (note) toast(note, 4000); }
+    else if (a === "viewday") viewSlip(dayLines(), S.ta ? "நாள் சுருக்கம்" : "Day summary");
+    else if (a === "viewcur") viewSlip(tripLines(tripDoc("open")), S.ta ? `டிரிப் ${S.duty.trip} சுருக்கம்` : `Trip ${S.duty.trip} summary`);
     else if (a === "csvday") saveFile(`tickets_${(busOf(S.duty.busId)?.plate || "bus").replace(/\W+/g, "")}_${dmy(todayISO()).replace(/\//g, "-")}.csv`, csv(ticketRows([...S.day])));
     else if (a === "csvviewer") { const T = (S.M.trips || []).filter(x => x.date === S.viewer.date); saveFile(`tickets_${dmy(S.viewer.date).replace(/\//g, "-")}.csv`, csv(ticketRows(T.flatMap(expandTrip)))); }
     else if (a === "csvoffice") { const { tickets } = officeData(); saveFile(`tickets_${dmy(S.office.date).replace(/\//g, "-")}.csv`, csv(ticketRows(tickets.filter(t => !S.office.bus || t.busId === S.office.bus)))); }
@@ -1670,7 +1685,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20n (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20o (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
