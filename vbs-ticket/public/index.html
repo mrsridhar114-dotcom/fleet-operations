@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20l">
+<meta name="app-ver" content="2026-12-20m">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -579,11 +579,15 @@ const TILE = {
   close: TI('<path d="M5 21V4h11l-2 4 2 4H5"/>'),
   day: TI('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>'),
   insp: TI('<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 13l2 2 4-4"/>'),
+  set: TI('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
   print: TI('<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/>')
 };
 function topBar(title, sub, right = "", home = false) {
   const net = `<span class="net${S.online ? "" : " off"}"><i></i>${S.online ? "Online" : "No signal"}${S.outbox ? ` · ${S.outbox} to send` : ""}</span>`;
-  return `<header class="bar">${home ? `<button type="button" class="ib" data-v="home" aria-label="Home">${ICON.home}</button>` : `<button type="button" class="ib" data-a="menu" aria-label="Menu">${ICON.menu}</button>`}<div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span>${net}</div>${right}</header>`;
+  // The conductor has no Menu (his settings are a tile on the home screen): elsewhere he gets the Home button.
+  const left = home || (S.acc?.conductor && !S._onHome) ? `<button type="button" class="ib" data-v="home" aria-label="Home">${ICON.home}</button>` : S.acc?.conductor ? "" : `<button type="button" class="ib" data-a="menu" aria-label="Menu">${ICON.menu}</button>`;
+  S._onHome = false;
+  return `<header class="bar">${left}<div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span>${net}</div>${right}</header>`;
 }
 let painting = false;
 /* ================= Tamil =================
@@ -619,13 +623,14 @@ const TA = {
   "Passenger got down before paying": "பணம் தராமல் பயணி இறங்கினார்", "Other": "மற்றவை", "Reason": "காரணம்", "Keep ticket": "டிக்கெட்டை வைத்திரு", "Void ticket": "ரத்து செய்",
   "Starting place": "புறப்படும் இடம்", "Going towards": "செல்லும் திசை", "Close the day": "டியூட்டி முடி", "Collection today": "இன்றைய வசூல்", "No tickets yet today.": "இன்று இன்னும் டிக்கெட் இல்லை.",
   "Close the day?": "டியூட்டி முடிக்கவா?", "Cancel": "வேண்டாம்", "Sign out?": "வெளியேறவா?", "Close": "மூடு", "Back": "பின்செல்",
+  "Settings": "அமைப்புகள்", "‹ Settings": "‹ அமைப்புகள்", "Tickets of trip": "டிரிப் டிக்கெட்டுகள்",
   "Show the ticket screen in English": "டிக்கெட் திரையை ஆங்கிலத்தில் காட்டு", "Paid by and print": "பணம் செலுத்தும் முறை, அச்சிடு"
 };
 const TA_RX = [
   [/^Start trip (\d+) · tap the way the bus goes$/, "டிரிப் $1 தொடங்கு · பேருந்து செல்லும் திசையைத் தொடவும்"], [/^Start trip (\d+)$/, "டிரிப் $1 தொடங்கு"], [/^Trip (\d+) running$/, "டிரிப் $1 நடக்கிறது"],
   [/^(\d+) tickets · (\d+) pax$/, "$1 டிக்கெட் · $2 பயணிகள்"], [/^Checker's visit · Trip (\d+)$/, "பரிசோதகர் வருகை · டிரிப் $1"], [/^Trip (\d+) · for the checker$/, "டிரிப் $1 · பரிசோதகருக்கு"],
   [/^At (.+?) · counted (\d+) · ticketed (\d+)/, "$1 · எண்ணியது $2 · டிக்கெட் $3"], [/^Trip (\d+) so far$/, "டிரிப் $1 இதுவரை"], [/^Print trip (\d+) summary$/, "டிரிப் $1 சுருக்கம் அச்சிடு"],
-  [/^Tickets of trip (\d+) · print again or void$/, "டிரிப் $1 டிக்கெட்டுகள் · மீண்டும் அச்சிட அல்லது ரத்து செய்ய"], [/^Trip (\d+) tickets$/, "டிரிப் $1 டிக்கெட்டுகள்"],
+  [/^Tickets of trip (\d+) · print again$/, "டிரிப் $1 டிக்கெட்டுகள் · மீண்டும் அச்சிட"], [/^Tickets of trip (\d+) · print again or void$/, "டிரிப் $1 டிக்கெட்டுகள் · மீண்டும் அச்சிட அல்லது ரத்து செய்ய"], [/^Trip (\d+) tickets$/, "டிரிப் $1 டிக்கெட்டுகள்"],
   [/^Void ticket (\d+)\?$/, "டிக்கெட் $1 ரத்து செய்யவா?"], [/^One less (.+)$/, (m, x) => `${TA[x] || x} ஒன்று குறை`], [/^One more (.+)$/, (m, x) => `${TA[x] || x} ஒன்று கூட்டு`],
   [/^The tickets stay on this phone and on the office server\.(.*)$/, "டிக்கெட்டுகள் இந்த போனிலும் அலுவலக சர்வரிலும் இருக்கும்.$1"],
   [/^The app goes back to the start screen \(Conductor or Admin\)\.(?: Trip (\d+) and its tickets stay on this phone; the next conductor carries on with it after the PIN\.)?$/, (m, n) => "தொடக்கத் திரைக்குச் செல்லும்." + (n ? ` டிரிப் ${n} மற்றும் அதன் டிக்கெட்டுகள் இந்த போனில் இருக்கும்; அடுத்த நடத்துநர் PIN போட்டுத் தொடரலாம்.` : "")],
@@ -694,6 +699,8 @@ function drawScreen() {
   if (S.acc === null && S.myRec !== undefined) return app.innerHTML = topBar("VBS Ticket", S.me?.name || "") + `<main><div class="card"><h2>No access</h2><p class="sub">This login has been turned off. Ask the admin.</p></div>${menuHtml()}</main>`;
   if (S.acc?.viewer && S.view !== "menu") return app.innerHTML = viewerHtml();
   if (S.view === "office" && office()) return app.innerHTML = officeHtml();
+  if (S.view === "menu" && S.acc?.conductor) S.view = "settings";
+  if (S.view === "settings") return app.innerHTML = topBar(S.ta ? "அமைப்புகள்" : "Settings", roleName()) + `<main><button type="button" class="btn" data-v="home">‹ Home</button>${machineSetHtml()}</main>`;
   if (S.view === "menu") return app.innerHTML = topBar("Menu", roleName(), SIGNOUT()) + `<main>${menuHtml()}</main>`;
   if (S.view === "printer") return app.innerHTML = topBar("Printer", PR.ch ? "Connected: " + PR.name : "Not connected") + `<main>${printerHtml()}</main>`;
   const err = S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : "", toHome = `<button type="button" class="btn" data-v="home">‹ Home</button>`;
@@ -719,6 +726,7 @@ function drawScreen() {
   const title = { list: `Trip ${d.trip} tickets`, close: S.ta ? `டிரிப் ${d.trip} முடி` : `Close trip ${d.trip}`, insp: "Inspection report", checker: `Trip ${d.trip} · for the checker`, report: "Print report", start: `Start trip ${d.trip}`, day: "Close the day" }[v];
   const body = v === "list" ? listHtml(r) : v === "close" ? closeHtml(r, x) : v === "insp" ? inspHtml() : v === "checker" ? checkerHtml(r, x) : v === "report" ? reportHtml() : v === "start" ? startTripHtml(r) : dayHtml(dayX);
   const back = v === "checker" ? `<button type="button" class="btn" data-v="insp">‹ Back to the inspection report</button>`
+    : v === "list" ? `<button type="button" class="btn" data-v="settings">‹ Settings</button>`
     : v === "close" ? (S.closeFrom === "issue" ? `<button type="button" class="btn${S.ta ? " ta" : ""}" data-v="issue">‹ ${S.ta ? "பின்செல்" : "Back"}</button>` : `<button type="button" class="btn${S.ta ? " ta" : ""}" data-v="home">‹ ${S.ta ? "முகப்பு" : "Home"}</button>`) : toHome;
   app.innerHTML = topBar(title, sub, amt) + `<main>${err}${back}${body}</main>`;
 }
@@ -736,9 +744,10 @@ function homeHtml() {
     : [T("start", "start", L("Start a trip", "டிரிப் தொடங்கு"), `${tr} ${d.trip}`, true), T("day", "day", L("Close the day", "டியூட்டி முடி"), `${rs(dayX.cash + dayX.upi)} ${L("today", "இன்று")}`)];
   const n = d ? (d.insp || []).length + (S._closed || []).reduce((a, t) => a + (t.insp || []).length, 0) : 0;
   tiles.push(T("insp", "insp", L("Inspection report", "பரிசோதனை அறிக்கை"), run ? (n ? `${n} ${L("today", "இன்று")}` : "") : L("During a trip", "டிரிப் நடக்கும்போது"), false, !run),
-    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), d ? (run ? "" : L("Day so far", "இன்று வரை")) : ""));
+    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), d ? (run ? "" : L("Day so far", "இன்று வரை")) : ""), T("settings", "set", L("Settings", "அமைப்புகள்")));
   // Top right of the home screen: the language for the ticket screen (stop names and labels), and sign out.
   const right = `<button type="button" class="so" data-a="lang" aria-label="${S.ta ? "Show the ticket screen in English" : "Show the ticket screen in Tamil"}">${S.ta ? "English" : "தமிழ்"}</button>${SIGNOUT()}`;
+  S._onHome = true;
   const head = !d ? topBar("VBS Ticket", roleName(), right) : topBar(b?.plate || "On duty", run ? `Trip ${d.trip} running` : "Between trips", right);
   return head + `<main>${S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : ""}<div class="tiles">${tiles.join("")}</div></main>`;
 }
@@ -845,7 +854,7 @@ function listHtml() {
   const L = [...S.trip].reverse();
   return `<div class="lbl"><span>Trip ${S.duty.trip} · ${L.length} tickets</span><span>${S.outbox ? `${S.outbox} not sent yet` : "All sent"}</span></div>` +
     (L.length ? L.map(t => `<div class="lg${t.void ? " void" : ""}"><div class="i"><b>${esc(t.no.split("-")[1])} · ${esc(t.fromName)} → ${esc(t.toName)} · ${rs(t.amt)}</b><span>${t.time} · ${paxTxt(t.cnt)} · ${t.pay}${t.void ? ` · Void: ${esc(t.void.reason)}` : ""}</span></div>` +
-      `<button type="button" class="btn sm" data-reprint="${esc(t.id)}">Print</button>${t.void ? "" : `<button type="button" class="btn sm" data-void="${esc(t.id)}">Void</button>`}</div>`).join("") : `<div class="card"><p class="sub">No tickets on this trip yet.</p></div>`);
+      `<button type="button" class="btn sm" data-reprint="${esc(t.id)}">Print</button>${t.void || S.acc?.conductor ? "" : `<button type="button" class="btn sm" data-void="${esc(t.id)}">Void</button>`}</div>`).join("") : `<div class="card"><p class="sub">No tickets on this trip yet.</p></div>`);
 }
 const paxTxt = c => [c.full ? `${c.full} full` : "", c.half ? `${c.half} half` : "", c.stu ? `${c.stu} student` : "", c.lug ? `${c.lug} luggage` : ""].filter(Boolean).join(", ");
 // The main screen between trips: the next trip starts from the place the conductor chooses.
@@ -884,6 +893,17 @@ function dayHtml() {
   <div class="card"><h3>Trips</h3><div class="scroll"><table class="t"><thead><tr><th>Trip</th><th class="n">Tickets</th><th class="n">Pax</th><th class="n">Cash</th><th class="n">UPI</th><th class="n">Total</th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="sub">No tickets yet today.</td></tr>`}</tbody></table></div></div>
   <div class="row"><button type="button" class="btn" data-a="printday">Print day summary</button><button type="button" class="btn" data-a="csvday">Download (CSV)</button></div>
   <button type="button" class="big" style="width:100%;flex:none" data-a="endduty">Close the day</button>`;
+}
+// Settings (a tile on the home screen): the trip's tickets to print again (an admin can also void them), the printer,
+// and handing the machine to the admin.
+function machineSetHtml() {
+  const how = S._printHow || "bt", run = onDuty() && !S.duty.idle;
+  return `<div class="menu">
+    ${run ? `<button type="button" data-v="list">${S.acc?.conductor ? `Tickets of trip ${S.duty.trip} · print again` : `Tickets of trip ${S.duty.trip} · print again or void`}</button>` : ""}
+    <button type="button" data-a="printer">Printer · ${PR.ch ? "connected" : how === "none" ? "off" : how === "phone" ? "phone print" : "Bluetooth"}</button>
+    ${S.acc?.conductor && run ? `<button type="button" data-a="handover">Hand the machine to the admin</button>` : ""}
+    ${S.acc?.admin && handedOver() ? `<button type="button" class="pri" data-a="handback">Give the machine back to the conductor</button>` : ""}
+  </div><p class="sub">VBS Ticket ${document.querySelector('meta[name="app-ver"]').content} · machine ${esc(S.machine?.id || "")}</p>`;
 }
 function menuHtml() {
   const how = S._printHow || "bt";
@@ -1397,7 +1417,7 @@ document.addEventListener("click", async e => {
     if (D.p) { S.cnt[D.p]++; paint(); return; }
     if (D.m) { S.cnt[D.m] = Math.max(0, S.cnt[D.m] - 1); paint(); return; }
     if (D.pay) { S.pay = D.pay; paint(); return; }
-    if (D.void) { const t = S.trip.find(x => x.id === D.void); if (t) voidDialog(t); return; }
+    if (D.void) { if (S.acc?.conductor) return; const t = S.trip.find(x => x.id === D.void); if (t) voidDialog(t); return; } // only an admin voids
     if (D.reprint) { const t = S.day.find(x => x.id === D.reprint); if (t) printTicket(t, true); return; }
     if (D.how) { S._printHow = D.how; await kvSet("printHow", D.how); paint(); return; }
     if (D.vtab) { S.viewer.tab = D.vtab; paint(); return; }
@@ -1649,7 +1669,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20l (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20m (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
