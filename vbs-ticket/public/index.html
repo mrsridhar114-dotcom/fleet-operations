@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20p">
+<meta name="app-ver" content="2026-12-20q">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -626,7 +626,7 @@ const TA = {
   "Passenger got down before paying": "பணம் தராமல் பயணி இறங்கினார்", "Other": "மற்றவை", "Reason": "காரணம்", "Keep ticket": "டிக்கெட்டை வைத்திரு", "Void ticket": "ரத்து செய்",
   "Starting place": "புறப்படும் இடம்", "Going towards": "செல்லும் திசை", "Close the day": "டியூட்டி முடி", "Collection today": "இன்றைய வசூல்", "No tickets yet today.": "இன்று இன்னும் டிக்கெட் இல்லை.",
   "Close the day?": "டியூட்டி முடிக்கவா?", "Cancel": "வேண்டாம்", "Sign out?": "வெளியேறவா?", "Close": "மூடு", "Back": "பின்செல்",
-  "View": "பார்", "Day summary": "நாள் சுருக்கம்", "View the trip summary on screen": "டிரிப் சுருக்கத்தைத் திரையில் பார்", "View the day summary on screen": "நாள் சுருக்கத்தைத் திரையில் பார்", "Settings": "அமைப்புகள்", "‹ Settings": "‹ அமைப்புகள்", "Tickets of trip": "டிரிப் டிக்கெட்டுகள்",
+  "Total collection report": "மொத்த வசூல் அறிக்கை", "View": "பார்", "Day summary": "நாள் சுருக்கம்", "View the trip summary on screen": "டிரிப் சுருக்கத்தைத் திரையில் பார்", "View the day summary on screen": "நாள் சுருக்கத்தைத் திரையில் பார்", "Settings": "அமைப்புகள்", "‹ Settings": "‹ அமைப்புகள்", "Tickets of trip": "டிரிப் டிக்கெட்டுகள்",
   "Show the ticket screen in English": "டிக்கெட் திரையை ஆங்கிலத்தில் காட்டு", "Paid by and print": "பணம் செலுத்தும் முறை, அச்சிடு"
 };
 const TA_RX = [
@@ -800,7 +800,35 @@ function viewSlip(lines, title) {
   dialog(`<h2>${esc(title)}</h2><div class="pv"><img src="${src}" alt="${esc(title)}"></div><div class="row" style="margin-top:12px"><button type="button" class="btn dark" data-x>Close</button></div>`, (dl, close) => { dl.querySelector("[data-x]").onclick = close; });
 }
 const eyeBtn = (a, what) => `<button type="button" class="eyeb" data-a="${a}" aria-label="View the ${what} on screen">${ICON.eye}<span>View</span></button>`;
+// The conductor's Print report: a total collection report of the duty, shown on the screen like the slip it prints
+// (closed trips only: the trip running now is counted once it closes). Print only if it is needed on paper.
+function collLines() {
+  const d = S.duty, T = [...(S._closed || [])].sort((a, b) => a.trip - b.trip), now = new Date(), money = v => Number(v || 0).toFixed(2);
+  const K = S.day.filter(k => !k.void && T.some(t => t.trip === k.trip)).sort((a, b) => a.seq - b.seq), sum = f => K.reduce((a, k) => a + f(k), 0);
+  const no = k => k ? String(k.seq || Number(String(k.no).split("-").pop())) : "-", rt = t => (t.routeName || "").replace(/\s*[–-]\s*/, "–");
+  const L = [[S.M.settings.company || "VBS", { size: 24, bold: true, align: "center" }], ["TOTAL COLLECTION REPORT", { size: 22, bold: true, align: "center" }],
+    ["", { cols: [[dmy(todayISO())], [hm(now), { align: "right" }]], size: 18 }],
+    ["", { cols: [["DUTY : " + String(d.dn || 1).padStart(2, "0")], ["MACHINE ID: " + (S.machine?.id || ""), { align: "right" }]], size: 18 }],
+    ["", { pair: ["BUS", busOf(d.busId)?.plate || ""], size: 17 }], ["", { pair: ["START", `${dmy(d.date)} ${d.startedAt ? hm(new Date(d.startedAt)) : ""}`], size: 17 }],
+    ["", { pair: ["END", d.idle ? "between trips" : `trip ${d.trip} running`], size: 17 }],
+    [`TICKET FROM ${no(K[0])} TO ${no(K.at(-1))}`, { size: 19, bold: true }], ["", { rule: true }],
+    ["", { cols: [["TRIP"], ["ROUTE"], ["TKTS", { align: "right" }], ["AMOUNT", { align: "right" }]], size: 16, bold: true, w: [0.14, 0.42, 0.16, 0.28] }],
+    ...T.map(t => ["", { cols: [[String(t.trip).padStart(3, "0")], [rt(t)], [String(t.tickets).padStart(4, "0"), { align: "right" }], [money(t.amt), { align: "right" }]], size: 18, w: [0.14, 0.42, 0.16, 0.28] }])];
+  if (!T.length) L.push(["No trip closed yet", { size: 18, align: "center" }]);
+  if (!d.idle) L.push([`Trip ${d.trip} running: counted when it closes`, { size: 15, align: "center" }]);
+  L.push(["", { rule: true }], ["", { cols: [["CATEGORY"], ["NO", { align: "right" }], ["AMOUNT", { align: "right" }]], size: 16, bold: true, w: [0.44, 0.2, 0.36] }]);
+  for (const [c, l, f] of [["full", "FULL", "fare"], ["half", "HALF", "half"], ["stu", "STUDENT", "stuFare"], ["lug", "LUGGAGE", "lugRate"]])
+    L.push(["", { cols: [[l], [String(sum(k => k.cnt[c])), { align: "right" }], [money(sum(k => k.cnt[c] * (k[f] || 0))), { align: "right" }]], size: 18, w: [0.44, 0.2, 0.36] }]);
+  L.push(["", { rule: true }], ["", { pair: ["TOTAL", money(sum(k => k.amt))], size: 26, bold: true }],
+    ["", { cols: [["CASH " + money(sum(k => k.pay === "UPI" ? 0 : k.amt))], ["UPI " + money(sum(k => k.pay === "UPI" ? k.amt : 0)), { align: "right" }]], size: 17 }]);
+  return L;
+}
 function reportHtml() {
+  if (S.acc?.conductor) {
+    if (!onDuty()) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>`;
+    return `<div class="card"><h2>Total collection report</h2><div class="pv" style="margin-top:8px"><img src="${draw(collLines()).toDataURL()}" alt="Total collection report"></div>
+      <button type="button" class="big" style="width:100%;flex:none;margin-top:12px" data-a="printcoll">Print</button></div>`;
+  }
   const more = S.acc?.conductor ? "" : `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
       <button type="button" class="btn dark" style="width:100%;margin-top:10px" data-v="reports">Open all reports</button></div>`;
   const d = onDuty() ? S.duty : null; if (!d) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>` + more;
@@ -1472,6 +1500,7 @@ document.addEventListener("click", async e => {
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
     else if (a === "closetrip") { b.disabled = true; await closeTrip(); S._closed = await closedTrips(); paint(); }
     else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); endDuty(); }; }); }
+    else if (a === "printcoll") { const note = await printCanvas(draw(collLines()), true); if (note) toast(note, 4000); }
     else if (a === "printday") { const note = await printCanvas(draw(dayLines()), true); if (note) toast(note, 4000); }
     else if (a === "viewday") viewSlip(dayLines(), S.ta ? "நாள் சுருக்கம்" : "Day summary");
     else if (a === "viewcur" && !S.acc?.conductor) viewSlip(tripLines(tripDoc("open")), S.ta ? `டிரிப் ${S.duty.trip} சுருக்கம்` : `Trip ${S.duty.trip} summary`);
@@ -1689,7 +1718,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20p (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20q (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
