@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21g">
+<meta name="app-ver" content="2026-12-21i">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -466,6 +466,7 @@ function officeShare(kind, trip) {
   return { text, cv: draw(collLines()) };
 }
 async function sendOffice(x) {
+  if (APP?.share) { try { APP.share(x.cv.toDataURL("image/png").split(",")[1], x.text); return; } catch {} }
   try {
     const blob = await new Promise(r => x.cv.toBlob(r, "image/png")), file = blob && new File([blob], "collection-report.png", { type: "image/png" });
     if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: x.text }); return; }
@@ -491,7 +492,30 @@ async function endDuty() {
    thermal printer as ESC/POS raster. Without a Bluetooth printer, the phone's own print (Android print services) is used. */
 const PR = { dev: null, ch: null, name: "", busy: false };
 const BT_SVC = ["000018f0-0000-1000-8000-00805f9b34fb", "e7810a71-73ae-499d-8c15-faa9aef0c3f2", "49535343-fe7d-4ae5-8fa9-9fafd205e455", "0000ff00-0000-1000-8000-00805f9b34fb", "0000fee7-0000-1000-8000-00805f9b34fb", "0000ae30-0000-1000-8000-00805f9b34fb"];
-const btOk = () => !!navigator.bluetooth;
+// Inside the VBS Ticket Android app (POS machine) the app prints and shares through the app (window.VBSAndroid):
+// a paired Bluetooth printer, which includes a POS machine's built-in printer that shows as Bluetooth ("InnerPrinter").
+const APP = window.VBSAndroid || null;
+const btOk = () => !!navigator.bluetooth || !!APP;
+const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const appWait = new Map();
+window.__vbsPrinted = (id, err) => { const w = appWait.get(id); if (!w) return; appWait.delete(id); err ? w.no(new Error(err)) : w.ok(); };
+const appPrint = (addr, bytes) => new Promise((ok, no) => { const id = uid(); appWait.set(id, { ok, no }); APP.print(id, addr, b64(bytes)); setTimeout(() => { if (appWait.delete(id)) no(new Error("the printer didn't answer")); }, 30000); });
+const appDevices = () => { try { return JSON.parse(APP.printers()) || []; } catch { return []; } };
+// The printer saved on this machine, or the built-in one found among the paired devices.
+async function appPrinter() {
+  let p = await kvGet("appPrinter", null); if (p?.address) return p;
+  const L = appDevices(), inner = L.find(d => /innerprinter|inner printer/i.test(d.name)) || (L.length === 1 ? L[0] : null);
+  if (inner) { await kvSet("appPrinter", inner); PR.ch = { app: true }; PR.name = inner.name; }
+  return inner;
+}
+function appPickPrinter() {
+  const L = appDevices();
+  dialog(`<h2>Choose the printer</h2>${L.length ? `<p class="sub">Paired Bluetooth devices on this machine. The machine's own printer is usually called InnerPrinter.</p><div class="menu">${L.map((d, i) => `<button type="button" data-i="${i}">${esc(d.name)}</button>`).join("")}</div>`
+    : `<p class="sub">No paired printer. Pair it first in Android Settings › Bluetooth, then come back here.</p>`}<div class="row"><button type="button" class="btn" data-x>Close</button></div>`, (d, close) => {
+    d.querySelector("[data-x]").onclick = close;
+    d.querySelectorAll("[data-i]").forEach(b => b.onclick = async () => { const p = L[+b.dataset.i]; await kvSet("appPrinter", p); PR.ch = { app: true }; PR.name = p.name; close(); toast("Printer: " + p.name); paint(); });
+  });
+}
 async function btFind(dev) {
   const srv = await dev.gatt.connect();
   for (const s of await srv.getPrimaryServices()) for (const c of await s.getCharacteristics()) if (c.properties.writeWithoutResponse || c.properties.write) return c;
@@ -592,6 +616,8 @@ async function printCanvas(cv, quiet = false) {
   if (how === "none") return "";
   if (how === "bt") {
     if (!btOk()) return say(NO_PRINTER);
+    if (APP) { const p = await appPrinter(); if (!p) return say(NO_PRINTER);
+      try { await appPrint(p.address, raster(cv)); return ""; } catch (e) { return say("Not printed: " + (e.message || "the printer didn't answer") + ". It is saved; print it again from Tickets."); } }
     try { if (!PR.ch && !(await btConnect(false))) return say(NO_PRINTER); await btSend(raster(cv)); return ""; }
     catch (e) { return say("Not printed: " + (e.message || "the printer didn't answer") + ". It is saved; print it again from Tickets."); }
   }
@@ -1076,7 +1102,7 @@ function printerHtml() {
   const how = S._printHow || "bt";
   return `<div class="card"><h2>How tickets print</h2><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px">
     <button type="button" data-how="bt" aria-pressed="${how === "bt"}">Bluetooth</button><button type="button" data-how="phone" aria-pressed="${how === "phone"}">Phone print</button><button type="button" data-how="none" aria-pressed="${how === "none"}">Don't print</button></div>
-    <p class="sub" style="margin-top:8px">${how === "bt" ? (btOk() ? "A 58 mm Bluetooth thermal printer. Turn it on, then Connect and pick it from the list." : "This browser can't use Bluetooth. Open VBS Ticket in Chrome on Android, or use Phone print.") : how === "phone" ? "Uses the phone's print screen (Android print service of your printer's app)." : "Tickets show on the screen only. Use this to try the app."}</p>
+    <p class="sub" style="margin-top:8px">${how === "bt" ? (APP ? "The machine's own printer or a paired Bluetooth printer. Tap Connect printer and pick it from the list." : btOk() ? "A 58 mm Bluetooth thermal printer. Turn it on, then Connect and pick it from the list." : "This browser can't use Bluetooth. Open VBS Ticket in Chrome on Android, or use Phone print.") : how === "phone" ? "Uses the phone's print screen (Android print service of your printer's app)." : "Tickets show on the screen only. Use this to try the app."}</p>
     ${how === "bt" ? `<div class="row" style="margin-top:10px"><button type="button" class="btn dark" data-a="btconnect"${btOk() ? "" : " disabled"}>${PR.ch ? "Connected: " + esc(PR.name) : "Connect printer"}</button><button type="button" class="btn" data-a="testprint">Test print</button></div>` : `<div class="row" style="margin-top:10px"><button type="button" class="btn" data-a="testprint">Test print</button></div>`}</div>
   <button type="button" class="btn" data-v="home">Done</button>`;
 }
@@ -1288,7 +1314,7 @@ function routesHtml() {
   if (e) return routeEditHtml(e);
   return `<div class="card"><h3>Routes</h3><p class="sub">A route is its stops in order with the km from the first stop, and its fares. The conductor's phone downloads them.</p>
     <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${S.M.routes.map(r => `<button type="button" class="lg" data-redit="${esc(r.id)}" aria-label="Open ${esc(r.name)}"><div class="i"><b>${esc(r.name)}</b><span>${r.stops.length} stops · ${num(r.stops.at(-1)?.km)} km · ${Object.keys(r.fares || {}).filter(k => +k.split("-")[1] < r.stops.length && r.fares[k] !== "").length} of ${r.stops.length * (r.stops.length - 1) / 2} fares entered</span></div><span class="go" aria-hidden="true">›</span></button>`).join("") || `<p class="sub">No routes yet.</p>`}</div>
-    <div class="row" style="margin-top:10px"><button type="button" class="btn dark" data-a="rnew">Add a route</button>${S.M.routes.some(r => r.name === SAMPLE_ROUTE.name) ? "" : `<button type="button" class="btn" data-a="rsample">Add the sample Vellore – Arakkonam route</button>`}</div></div>`;
+    <div class="row" style="margin-top:10px"><button type="button" class="btn dark" data-a="rnew">Add a route</button>${S.M.routes.length ? "" : `<button type="button" class="btn" data-a="rsample">Add the sample Vellore – Arakkonam route</button>`}</div></div>`;
 }
 function routeEditHtml(e) {
   // The chart shows only the fares the office has entered; a blank box is a fare not entered yet
@@ -1717,6 +1743,7 @@ document.addEventListener("click", async e => {
     else if (a === "csvviewer") { const T = (S.M.trips || []).filter(x => x.date === S.viewer.date); saveFile(`tickets_${dmy(S.viewer.date).replace(/\//g, "-")}.csv`, csv(ticketRows(T.flatMap(expandTrip)))); }
     else if (a === "csvoffice") { const { tickets } = officeData(); saveFile(`tickets_${dmy(S.office.date).replace(/\//g, "-")}.csv`, csv(ticketRows(tickets.filter(t => !S.office.bus || t.busId === S.office.bus)))); }
     else if (a === "printer") { S.view = "printer"; paint(); }
+    else if (a === "btconnect" && APP) appPickPrinter();
     else if (a === "btconnect") { try { PR.dev = null; await btConnect(true); toast("Printer connected"); } catch (er) { if (er?.name !== "NotFoundError") toast(er.message || "Couldn't connect"); } }
     else if (a === "testprint") printCanvas(draw([[S.M.settings.company || "VBS", { size: 30, bold: true, align: "center" }], ["Test print · சோதனை", { size: 24, align: "center", ta: true }], ["", { rule: true }], [new Date().toLocaleString("en-IN"), { size: 20, align: "center" }]]));
     else if (a === "office") { S.view = "office"; paint(); }
@@ -1918,6 +1945,7 @@ document.addEventListener("change", async e => {
 async function boot() {
   S.machine = await kvGet("machine", null);
   if (!S.machine) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; S.machine = { id: [...crypto.getRandomValues(new Uint8Array(4))].map(x => A[x % A.length]).join(""), seq: 0 }; await kvSet("machine", S.machine); }
+  if (APP) { const p = await kvGet("appPrinter", null); if (p?.address) { PR.ch = { app: true }; PR.name = p.name; } }
   S.ta = !!(await kvGet("ta", false)); try { localStorage.setItem("vt-ta", S.ta ? "1" : "0"); } catch {} S._printHow = await kvGet("printHow", "bt"); S._lastDuty = await kvGet("lastDuty", null);
   S.duty = await kvGet("duty", null);
   if (S.duty && S.duty.date !== todayISO()) { S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, conductorId: S.duty.conductorId, dir: 1 }; S.duty = null; await kvSet("duty", null); }
