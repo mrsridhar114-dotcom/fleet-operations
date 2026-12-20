@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21b">
+<meta name="app-ver" content="2026-12-21c">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -760,7 +760,7 @@ function drawScreen() {
     // In Tamil the heading reads in Tamil too: டிரிப் 1 · வேலூர் → அரக்கோணம்.
     const ends = `${stopName(r, d.dir === 1 ? 0 : r.stops.length - 1).split(" ")[0]} → ${stopName(r, d.dir === 1 ? r.stops.length - 1 : 0).split(" ")[0]}`;
     app.classList.add("fit"); requestAnimationFrame(fitNames);
-    return app.innerHTML = topBar(`${S.ta ? "டிரிப்" : "Trip"} ${d.trip} · ${ends}`, sub, S.acc?.conductor ? `<div class="inbus"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பேருந்தில் உள்ள பயணிகள்" : "passengers in bus"}</span><b>${onBoard()}</b></div>` : amt, true) + `<main>${err}${issueHtml(r)}</main>`;
+    return app.innerHTML = topBar(`${S.ta ? "டிரிப்" : "Trip"} ${d.trip} · ${ends}`, sub, S.acc?.conductor && S.M.settings?.showInBus !== false ? `<div class="inbus"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பேருந்தில் உள்ள பயணிகள்" : "passengers in bus"}</span><b>${onBoard()}</b></div>` : amt, true) + `<main>${err}${issueHtml(r)}</main>`;
   }
   const title = { list: `Trip ${d.trip} tickets`, close: S.ta ? `டிரிப் ${d.trip} முடி` : `Close trip ${d.trip}`, insp: "Inspection report", checker: `Trip ${d.trip} · for the checker`, report: "Print report", start: `Start trip ${d.trip}`, day: "Close the day" }[v];
   const body = v === "list" ? listHtml(r) : v === "close" ? closeHtml(r, x) : v === "insp" ? inspHtml() : v === "checker" ? checkerHtml(r, x) : v === "report" ? reportHtml() : v === "start" ? startTripHtml(r) : dayHtml(dayX);
@@ -1279,7 +1279,7 @@ function settingsHtml() {
     <label class="f" for="seUpiN">Name shown in the passenger's UPI app<input id="seUpiN" value="${esc(s.upiName || "")}" maxlength="40"></label>
     <button class="btn dark" type="submit">Save</button></form>
   ${busesCard()}${conductorsCard()}
-  ${themeCard()}${pinCard()}${ckPinCard()}${linkCard()}${usersCard()}`;
+  ${themeCard()}${condViewCard()}${pinCard()}${ckPinCard()}${linkCard()}${usersCard()}`;
 }
 const inp = (id, ph, extra = "") => `<input id="${id}" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="${ph}" aria-label="${ph}" ${extra}>`;
 // Buses: on the shared app the plate number is how Fleet Operations finds the bus for its trip sheet.
@@ -1312,6 +1312,13 @@ function pinCard() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductor PIN</h3>
     <p class="sub">All conductors use this one PIN to open the ticket machine. ${set === false ? "<b>Not set yet:</b> conductors can't start until you set it." : "Changing it signs every conductor phone out; give the new PIN to the conductors."}</p>
     <div class="row"><input id="newPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 4-digit PIN" aria-label="New conductor PIN"><button type="button" class="btn dark" data-a="pinset">${set === false ? "Set PIN" : "Change PIN"}</button></div></div>`;
+}
+// What the conductor sees on the ticket screen: the passengers in the bus (top right) can be turned off by the admin.
+function condViewCard() {
+  const on = S.M.settings?.showInBus !== false;
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductor's ticket screen</h3>
+    <div class="lg"><div class="i"><b>Passengers in bus · பேருந்தில் உள்ள பயணிகள்: ${on ? "Shown" : "Hidden"}</b><span>${on ? "The conductor sees how many passengers are in the bus, at the top right of the ticket screen." : "The conductor doesn't see the passengers in the bus. The checker still sees them in the inspection report."}</span></div>
+    <button type="button" class="btn${on ? "" : " dark"}" data-a="inbustoggle">${on ? "Hide" : "Show"}</button></div></div>`;
 }
 // The app's main colour for every machine and screen.
 function themeCard() {
@@ -1721,6 +1728,7 @@ document.addEventListener("click", async e => {
         await S.db.collection("appUsers").doc(id).set({ ...(old || {}), id, name, login: r.login, role, status: "Active", accountId: r.id });
         toast(`${name} can sign in as ${role === "Admin" ? "admin" : "viewer"} with ${r.login}`, 4000); paint(); }
       catch (er) { b.disabled = false; m.innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }
+    else if (a === "inbustoggle") { if (!S.acc?.admin) return; const on = S.M.settings?.showInBus !== false; b.disabled = true; try { await saveSettings({ showInBus: !on }); toast(on ? "Passengers in bus is now hidden from the conductor." : "Passengers in bus is now shown to the conductor."); paint(); } finally { b.disabled = false; } }
     else if (a === "ckpinset") { const v = $("newCkPin").value.trim(); if (!/^\d{2}$/.test(v)) return toast("The checker PIN is 2 digits.");
       b.disabled = true; try { const salt = hexOf(crypto.getRandomValues(new Uint8Array(16))), it = 150000; await saveSettings({ checkerPin: { s: salt, it, h: await pinHash(v, salt, it) } }); toast("Checker PIN saved."); paint(); } finally { b.disabled = false; } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("The PIN is 4 digits"); b.disabled = true; try { await api("auth", { action: "conductorpinset", pin: v }); S.office.pinReady = true; toast("Conductor PIN saved. Give it to the conductors.", 4000); } catch (er) { toast(er.message, 4200); } paint(); }
