@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20y">
+<meta name="app-ver" content="2026-12-20z">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -719,7 +719,7 @@ function drawScreen() {
   if (S.acc?.viewer && S.view !== "menu") return app.innerHTML = viewerHtml();
   if (S.view === "office" && office()) return app.innerHTML = officeHtml();
   if (S.view === "menu" && S.acc?.conductor) S.view = "settings";
-  if (S.view === "settings") return app.innerHTML = topBar(S.ta ? "அமைப்புகள்" : "Settings", roleName()) + `<main><button type="button" class="btn" data-v="home">‹ Home</button>${machineSetHtml()}</main>`;
+  if (S.view === "settings") return app.innerHTML = topBar(S.ta ? "அமைப்புகள்" : "Settings", roleName()) + `<main>${machineSetHtml()}</main>`;
   if (S.view === "menu") return app.innerHTML = topBar("Menu", roleName(), SIGNOUT()) + `<main>${menuHtml()}</main>`;
   if (S.view === "printer") return app.innerHTML = topBar("Printer", PR.ch ? "Connected: " + PR.name : "Not connected") + `<main>${printerHtml()}</main>`;
   const err = S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : "", toHome = `<button type="button" class="btn" data-v="home">‹ Home</button>`;
@@ -768,7 +768,7 @@ function homeHtml() {
     : [T("start", "start", L("Start a trip", "டிரிப் தொடங்கு"), `${tr} ${d.trip}`, true), T("day", "day", L("Close the day", "டியூட்டி முடி"), `${rs(dayX.cash + dayX.upi)} ${L("today", "இன்று")}`)];
   const n = d ? (d.insp || []).length + (S._closed || []).reduce((a, t) => a + (t.insp || []).length, 0) : 0;
   tiles.push(T("insp", "insp", L("Inspection report", "பரிசோதனை அறிக்கை"), run ? (n ? `${n} ${L("today", "இன்று")}` : "") : L("During a trip", "டிரிப் நடக்கும்போது"), false, !run),
-    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), d ? (run ? "" : L("Day so far", "இன்று வரை")) : ""), T("settings", "set", L("Settings", "அமைப்புகள்")));
+    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), "", false, !(run || (S._closed || []).length)), T("settings", "set", L("Settings", "அமைப்புகள்")));
   // Top right of the home screen: the language for the ticket screen (stop names and labels), and sign out.
   const right = `<button type="button" class="so" data-a="lang" aria-label="${S.ta ? "Show the ticket screen in English" : "Show the ticket screen in Tamil"}">${S.ta ? "English" : "தமிழ்"}</button>${SIGNOUT()}`;
   S._onHome = true;
@@ -841,7 +841,7 @@ function inspHtml() {
       ${chk ? `<div class="msg ${chk.cls}" aria-live="polite">${esc(chk.txt)}</div>` : ""}</form>
     <div class="card insp">${h(6, "Travelled too far", "இறங்கும் இடத்தைத் தாண்டியவர்")}
       ${row(far.length ? "T No " + far.join(", ") : L("None found in this check", "இந்தச் சரிபார்ப்பில் இல்லை"), far.length, far.length ? " warnt" : "")}</div>
-    <button type="button" class="big" data-a="inspprint" style="flex:none">${L("Print", "அச்சிடு")}</button>`;
+    <div class="row"><button type="button" class="big" data-a="inspprint" style="flex:1">${L("Print", "அச்சிடு")}</button><button type="button" class="btn" data-a="inspview" aria-label="${L("View before printing", "அச்சிடும் முன் பார்")}" style="flex:none;min-width:96px">${ICON.eye || ""} ${L("View", "பார்")}</button></div>`;
 }
 function checkerHtml(r, x) {
   const d = S.duty, L = [...S.trip].reverse();
@@ -1012,7 +1012,7 @@ function machineSetHtml() {
     <button type="button" data-a="printer">Printer · ${PR.ch ? "connected" : how === "none" ? "off" : how === "phone" ? "phone print" : "Bluetooth"}</button>
     ${S.acc?.conductor && run ? `<button type="button" data-a="handover">Hand the machine to the admin</button>` : ""}
     ${S.acc?.admin && handedOver() ? `<button type="button" class="pri" data-a="handback">Give the machine back to the conductor</button>` : ""}
-  </div><p class="sub">VBS Ticket ${document.querySelector('meta[name="app-ver"]').content} · machine ${esc(S.machine?.id || "")}</p>`;
+  </div>`;
 }
 function menuHtml() {
   const how = S._printHow || "bt";
@@ -1137,18 +1137,18 @@ function repData() {
   const U = G.filter(k => k.cnt.lug > 0);
   return [{ cols: ["Ticket no", "Duty", "Trip", "Time", "From", "To", "Luggage", "Luggage ₹"], num: [1, 2, 6, 7], rows: U.map(k => [tkNo(k), k.dn || 1, k.trip, k.time, k.fromS, k.toS, k.cnt.lug, k.lugAmt]), foot: ["Total", "", "", "", "", "", sum(U, k => k.cnt.lug), sum(U, k => k.lugAmt)] }];
 }
-// Inspection access log: per bus and duty, how often the report was tapped, wrong PINs, lock-outs, openings, ticket checks
+// Inspection access log: per bus and duty, how often the report was tapped, wrong PINs, cancels, openings, ticket checks
 // and prints; then every entry in time order, wrong PINs and lock-outs marked.
 function inspLogData(R) {
   const E = (S.M.inspLog || []).filter(e => e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const is = (e, w) => e.action.startsWith(w), by = new Map();
   for (const e of E) { const k = (e.busPlate || "No duty") + "|" + (e.dn || 1); if (!by.has(k)) by.set(k, { plate: e.busPlate || "No duty", dn: e.dn || 1, L: [] }); by.get(k).L.push(e); }
-  const n = (L, w) => L.filter(e => is(e, w)).length, cnt = L => [n(L, "Tapped"), n(L, "Wrong PIN"), L.filter(e => /locked/i.test(e.action + e.detail)).length, n(L, "Cancelled"), n(L, "Correct PIN"), n(L, "Checked"), n(L, "Printed")];
+  const n = (L, w) => L.filter(e => is(e, w)).length, cnt = L => [n(L, "Tapped"), n(L, "Wrong PIN"), n(L, "Cancelled"), n(L, "Correct PIN"), n(L, "Checked"), n(L, "Printed")];
   const G = [...by.values()], tot = cnt(E);
-  return [{ title: "Summary", nw: true, cols: ["Bus", "Duty", "Taps", "Wrong PIN", "Locked", "Cancelled", "Opened", "Tickets checked", "Prints"], num: [1, 2, 3, 4, 5, 6, 7, 8],
+  return [{ title: "Summary", nw: true, cols: ["Bus", "Duty", "Taps", "Wrong PIN", "Cancelled", "Opened", "Tickets checked", "Prints"], num: [1, 2, 3, 4, 5, 6, 7],
       rows: G.map(g => [g.plate, g.dn, ...cnt(g.L)]), hl: G.map((g, i) => cnt(g.L)[1] ? i : -1).filter(i => i >= 0), foot: ["Total", "", ...tot] },
     { title: "Every action", nw: true, cols: ["Time", "Bus", "Duty", "Trip", "Stage", "Action", "Detail"], num: [2, 3],
-      rows: E.map(e => [e.time, e.busPlate || "-", e.dn || 1, e.trip || "-", e.stage || "-", e.action, e.detail]), hl: E.map((e, i) => /Wrong|locked/i.test(e.action + e.detail) ? i : -1).filter(i => i >= 0), foot: [] }];
+      rows: E.map(e => [e.time, e.busPlate || "-", e.dn || 1, e.trip || "-", e.stage || "-", e.action, e.detail]), hl: E.map((e, i) => /Wrong/.test(e.action) ? i : -1).filter(i => i >= 0), foot: [] }];
 }
 const dutyLabel = g => !g ? "" : `${g.at ? hm(new Date(g.at)) : "--:--"} · Duty ${g.dn}${S.rep?.bus ? "" : " · " + g.plate}`;
 // Machine live: the day's trips with their collection; then, for the trip running now, the passengers on the bus at the
@@ -1331,14 +1331,12 @@ function dialog(html, wire) {
   taDom(ov); wire(ov.querySelector(".sheet"), close); setTimeout(() => ov.querySelector("button,input")?.focus(), 30); return close;
 }
 // Checker PIN: set by the admin (Office › Settings) and kept with the ticket settings as a slow salted hash, so it is
-// checked on the machine itself and works without signal. 5 wrong PINs lock it for 15 minutes on that machine.
+// checked on the machine itself and works without signal. Every try is in the inspection access log.
 const hexOf = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 async function pinHash(pin, salt, it) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
   return hexOf(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: Uint8Array.from(salt.match(/../g), h => parseInt(h, 16)), iterations: it }, k, 256));
 }
-const ckLock = () => { try { return JSON.parse(localStorage.getItem("vt-ckf") || "{}"); } catch { return {}; } };
-const ckLockSet = x => { try { localStorage.setItem("vt-ckf", JSON.stringify(x)); } catch {} };
 // The inspection log: every tap on Inspection report, each PIN try (never the digits), opening, ticket checks, prints
 // and closing, with the bus, duty, trip and stage. It goes to the office like the trips (and waits while there's no
 // signal); only an admin can read it (Office › Reports › Inspection access log).
@@ -1354,27 +1352,22 @@ function checkerPin() {
   const L = (en, ta) => S.ta ? ta : en, P = S.M.settings?.checkerPin;
   ckLog("Tapped Inspection report");
   if (!P?.h) return ckLog("PIN not set yet"), toast(L("The admin hasn't set the checker PIN yet.", "நிர்வாகி இன்னும் பரிசோதகர் PIN அமைக்கவில்லை."));
-  let pin = "";
+  let pin = "", wrong = 0, busy = false;
   dialog(`<h2>${L("Checker PIN", "பரிசோதகர் PIN")}</h2><p class="sub">${L("For the checker only", "பரிசோதகருக்கு மட்டும்")}</p>
     <div class="ckdots" aria-live="polite"></div><p class="sub ckmsg" aria-live="polite"></p>
-    <div class="ckpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join("")}<button type="button" data-x class="ckx">${L("Cancel", "ரத்து")}</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="${L("Delete", "அழி")}">⌫</button></div>
-    <button type="button" class="big" data-ok>${L("Open", "திற")}</button>`, (d, close) => {
+    <div class="ckpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join("")}<button type="button" data-x class="ckx">${L("Cancel", "ரத்து")}</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="${L("Delete", "அழி")}">⌫</button></div>`, (d, close) => {
     const dots = d.querySelector(".ckdots"), msg = d.querySelector(".ckmsg");
     const show = () => dots.textContent = pin ? "●".repeat(pin.length) : "–";
     show();
-    d.querySelector("[data-x]").onclick = () => { ckLog("Cancelled the PIN", pin ? `${pin.length} digit${pin.length === 1 ? "" : "s"} typed` : "nothing typed"); close(); };
-    d.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; pin = k === "del" ? pin.slice(0, -1) : (pin + k).slice(0, 2); msg.textContent = ""; show(); });
-    d.querySelector("[data-ok]").onclick = async () => {
-      const lk = ckLock(), now = Date.now();
-      if (lk.until > now) { ckLog("Tried while locked"); msg.textContent = L(`Too many wrong PINs. Try again in ${Math.ceil((lk.until - now) / 60000)} min.`, `பல முறை தவறான PIN. ${Math.ceil((lk.until - now) / 60000)} நிமிடம் கழித்து முயற்சிக்கவும்.`); return; }
-      if (pin.length < 2) { msg.textContent = L("Enter the 2-digit PIN.", "2 இலக்க PIN உள்ளிடவும்."); return; }
-      let ok = false; try { ok = (await pinHash(pin, P.s, P.it)) === P.h; } catch { ok = false; }
-      if (!ok) {
-        const n = (lk.n || 0) + 1; ckLockSet(n >= 5 ? { n: 0, until: now + 15 * 60000 } : { n }); ckLog("Wrong PIN", n >= 5 ? "5th wrong try · locked for 15 minutes" : `try ${n} of 5`);
-        pin = ""; show(); msg.textContent = n >= 5 ? L("Too many wrong PINs. Locked for 15 minutes.", "பல முறை தவறான PIN. 15 நிமிடம் பூட்டப்பட்டது.") : L(`Wrong PIN. ${5 - n} ${5 - n === 1 ? "try" : "tries"} left.`, `தவறான PIN. இன்னும் ${5 - n} முறை.`); return;
-      }
-      ckLockSet({}); close(); ckLog("Correct PIN · opened"); S._ckOk = true; S._ckAt = Date.now(); S._ckFar = []; S._ckRes = null; S._ckN = 0; S.view = "insp"; paint();
+    d.querySelector("[data-x]").onclick = () => { ckLog("Cancelled the PIN", pin ? `${pin.length} digit typed` : "nothing typed"); close(); };
+    // The second digit opens the report, or says the PIN is wrong.
+    const check = async () => {
+      busy = true; let ok = false; try { ok = (await pinHash(pin, P.s, P.it)) === P.h; } catch { ok = false; } busy = false;
+      if (ok) { close(); ckLog("Correct PIN · opened"); S._ckOk = true; S._ckAt = Date.now(); S._ckFar = []; S._ckRes = null; S._ckN = 0; S.view = "insp"; paint(); return; }
+      wrong++; ckLog("Wrong PIN", `try ${wrong}`); pin = ""; show();
+      msg.textContent = L("Wrong PIN. After 3 incorrect PINs the machine will be locked.", "தவறான PIN. 3 முறை தவறான PIN உள்ளிட்டால் மெஷின் பூட்டப்படும்.");
     };
+    d.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (busy) return; const k = b.dataset.k; pin = k === "del" ? pin.slice(0, -1) : (pin + k).slice(0, 2); msg.textContent = ""; show(); if (pin.length === 2) check(); });
   });
 }
 function upiDialog() {
@@ -1624,10 +1617,14 @@ document.addEventListener("click", async e => {
     else if (a === "clr") { S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash"; paint(); } // clears the stage chosen too
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
     else if (a === "printcur" && !S.acc?.conductor) { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
+    else if (a === "inspview") { if (!S._ckOk && S.acc?.conductor) return; ckLog("Viewed the inspection slip"); const src = draw(inspPrintLines()).toDataURL(), L = (en, ta) => S.ta ? ta : en;
+      dialog(`<h2>${L("Inspection report", "பரிசோதனை அறிக்கை")}</h2><div class="pv"><img src="${src}" alt="${L("The slip as it will print", "அச்சிடப்படும் அறிக்கை")}"></div><div class="row" style="margin-top:12px"><button type="button" class="btn" data-x>${L("Close", "மூடு")}</button><button type="button" class="btn dark" data-p>${L("Print", "அச்சிடு")}</button></div>`,
+        (dl, close) => { dl.querySelector("[data-x]").onclick = close; dl.querySelector("[data-p]").onclick = async () => { close(); ckLog("Printed the inspection report"); const note = await printCanvas(draw(inspPrintLines()), true); if (note) toast(note, 4000); }; }); }
     else if (a === "inspprint") { if (!S._ckOk && S.acc?.conductor) return; ckLog("Printed the inspection report"); const note = await printCanvas(draw(inspPrintLines()), true); if (note) toast(note, 4000); }
     else if (a === "repprint") { const note = await printCanvas(draw(repLines()), true); if (note) toast(note, 4000); }
     else if (a === "repcsv") { const R = repState(), D = repData(); saveFile(`${R.kind}_report_${dmy(R.date).replace(/\//g, "-")}.csv`, csv([[REPORTS.find(r => r[0] === R.kind)[1], repHead()], ...D.flatMap(t => [[], ...(t.title ? [[t.title]] : []), ...(t.note ? [[t.note]] : [t.cols, ...t.rows, ...(t.foot.length ? [t.foot] : [])])])])); }
     else if (a === "preview") previewTicket();
+    else if (a === "reportoff") toast(S.ta ? "இன்று டிரிப் தொடங்கிய பிறகு அச்சிடலாம்." : "The print report opens once a trip has started today.");
     else if (a === "inspoff") ckLog("Tapped Inspection report", "no trip running"), toast("The inspection report is open during a trip.");
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
