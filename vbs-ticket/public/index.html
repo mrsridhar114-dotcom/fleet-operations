@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20o">
+<meta name="app-ver" content="2026-12-20p">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -643,7 +643,7 @@ const TA_PART = [
   [/ · (\d+) to send/g, " · $1 அனுப்ப உள்ளது"], [/^Online\b/, "இணைப்பில்"], [/^No signal\b/, "சிக்னல் இல்லை"], [/^Connected: /, "இணைக்கப்பட்டது: "], [/ · machine (\S+)/, " · மெஷின் $1"],
   [/(\d+) tickets · (\d+) passengers ticketed so far/, "$1 டிக்கெட் · இதுவரை $2 பயணிகளுக்கு டிக்கெட்"], [/ · now at /, " · இப்போது "], [/\bdifference\b/g, "வித்தியாசம்"],
   [/^Inspection saved/, "பரிசோதனை சேமிக்கப்பட்டது"], [/Not printed: no printer connected\. Set one up in Settings › Printer\./, "அச்சிடவில்லை: பிரிண்டர் இணைக்கப்படவில்லை. அமைப்புகள் › பிரிண்டர்-ல் அமைக்கவும்."], [/Not printed:/, "அச்சிடவில்லை:"],
-  [/No closed trips yet/, "முடிந்த டிரிப் இல்லை"], [/(\d+) closed trips?/, "முடிந்த டிரிப் $1"], [/\btrip (\d+) running/, "டிரிப் $1 நடக்கிறது"],
+  [/No closed trips yet/, "முடிந்த டிரிப் இல்லை"], [/(\d+) closed trips?/, "முடிந்த டிரிப் $1"], [/\btrip (\d+) running \(counted when it closes\)/, "டிரிப் $1 நடக்கிறது (முடிந்ததும் கணக்கில் சேரும்)"], [/\btrip (\d+) running/, "டிரிப் $1 நடக்கிறது"],
   [/\. The ticket stays on record with the reason and is not counted\./, ". டிக்கெட் காரணத்துடன் பதிவில் இருக்கும், கணக்கில் சேராது."], [/The open trip still has tickets: close it first so it is counted in the trip sheet\./, " நடக்கும் டிரிப்பில் டிக்கெட் உள்ளது: முதலில் அதை முடிக்கவும்."],
   [/^today · /, "இன்று · "], [/^Today · /, "இன்று · "], [/ · today$/, " · இன்று"], [/\bTrip (\d+) closed with /, "டிரிப் $1 முடிந்தது · "], [/^Trips today/, "இன்றைய டிரிப்கள்"], [/^Total income:/, "மொத்த வருமானம்:"],
   [/No bus out today/, "இன்று பேருந்து எதுவும் ஓடவில்லை"], [/refreshes by itself/, "தானாகப் புதுப்பிக்கும்"], [/All buses/, "அனைத்து பேருந்துகள்"], [/All duties/, "அனைத்து டியூட்டிகள்"], [/All trips/, "அனைத்து டிரிப்கள்"],
@@ -720,7 +720,7 @@ function drawScreen() {
   const v = (run ? ["issue", "list", ...(canClose() ? ["close"] : []), "insp", "checker", "report"] : ["start", "day", "report"]).includes(S.view) ? S.view : "home";
   if (v === "home") return app.innerHTML = homeHtml();
   const sub = b?.plate || "";
-  const amt = run ? `<div class="amt"><b>${rs(x.cash + x.upi)}</b><span>${x.n} tickets · ${x.pax} pax</span></div>` : `<div class="amt"><b>${rs(dayX.cash + dayX.upi)}</b><span>today · ${dayX.n} tickets</span></div>`;
+  const amt = run && S.acc?.conductor ? "" : run ? `<div class="amt"><b>${rs(x.cash + x.upi)}</b><span>${x.n} tickets · ${x.pax} pax</span></div>` : `<div class="amt"><b>${rs(dayX.cash + dayX.upi)}</b><span>today · ${dayX.n} tickets</span></div>`;
   if (v === "issue") {
     // In Tamil the heading reads in Tamil too: டிரிப் 1 · வேலூர் → அரக்கோணம்.
     const ends = `${stopName(r, d.dir === 1 ? 0 : r.stops.length - 1).split(" ")[0]} → ${stopName(r, d.dir === 1 ? r.stops.length - 1 : 0).split(" ")[0]}`;
@@ -786,9 +786,13 @@ function inspLines(i) {
     ...(i.remarks ? [["Remarks: " + i.remarks, { size: 20 }]] : []), [i.conductorName ? "Conductor: " + i.conductorName : "", { size: 20 }], ["", { rule: true }], ["Checker's signature", { size: 20 }], ["", { rule: true }]];
 }
 // Print report: the day so far (closed trips and the one running), or the running trip so far.
+// While a trip runs, the conductor doesn't see what it has collected so far (so the tickets can't be "adjusted" to an
+// amount): his summaries count the closed trips only. The admin sees the running trip too.
+const hideRun = () => !!(S.acc?.conductor && onDuty() && !S.duty.idle);
+const closedTot = () => (S._closed || []).reduce((a, t) => ({ n: a.n + (t.tickets || 0), pax: a.pax + (t.pax || 0), cash: a.cash + (t.cash || 0), upi: a.upi + (t.upi || 0) }), { n: 0, pax: 0, cash: 0, upi: 0 });
 function dayLines() {
-  const L = S._closed || [], x = tripTot(S.day);
-  return [[S.M.settings.company || "VBS", { size: 28, bold: true, align: "center" }], [`Day summary · ${dmy(todayISO())}`, { size: 24, bold: true, align: "center" }], [busOf(S.duty.busId)?.plate || "", { size: 20, align: "center" }], ["", { rule: true }], ...L.map(t => ["", { pair: [`Trip ${t.trip} · ${t.tickets} tk`, rs(t.amt)] }]), ...(S.duty && !S.duty.idle && S.trip.length ? [["", { pair: [`Trip ${S.duty.trip} · ${tripTot(S.trip).n} tk (running)`, rs(tripTot(S.trip).cash + tripTot(S.trip).upi)] }]] : []), ["", { rule: true }], ["", { pair: ["Cash", rs(x.cash)] }], ["", { pair: ["UPI", rs(x.upi)] }], ["", { pair: ["TOTAL", rs(x.cash + x.upi)], size: 30, bold: true }], ["", { pair: ["Passengers", String(x.pax)] }]];
+  const L = S._closed || [], x = hideRun() ? closedTot() : tripTot(S.day);
+  return [[S.M.settings.company || "VBS", { size: 28, bold: true, align: "center" }], [`Day summary · ${dmy(todayISO())}`, { size: 24, bold: true, align: "center" }], [busOf(S.duty.busId)?.plate || "", { size: 20, align: "center" }], ["", { rule: true }], ...L.map(t => ["", { pair: [`Trip ${t.trip} · ${t.tickets} tk`, rs(t.amt)] }]), ...(S.duty && !S.duty.idle && S.trip.length && !hideRun() ? [["", { pair: [`Trip ${S.duty.trip} · ${tripTot(S.trip).n} tk (running)`, rs(tripTot(S.trip).cash + tripTot(S.trip).upi)] }]] : []), ["", { rule: true }], ["", { pair: ["Cash", rs(x.cash)] }], ["", { pair: ["UPI", rs(x.upi)] }], ["", { pair: ["TOTAL", rs(x.cash + x.upi)], size: 30, bold: true }], ["", { pair: ["Passengers", String(x.pax)] }]];
 }
 // View a summary on the screen instead of printing it, to save paper.
 function viewSlip(lines, title) {
@@ -800,10 +804,10 @@ function reportHtml() {
   const more = S.acc?.conductor ? "" : `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
       <button type="button" class="btn dark" style="width:100%;margin-top:10px" data-v="reports">Open all reports</button></div>`;
   const d = onDuty() ? S.duty : null; if (!d) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>` + more;
-  const run = !d.idle, x = tripTot(S.trip), all = tripTot(S.day);
-  return `${run ? `<div class="card"><h2>Trip ${d.trip} so far</h2><div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(x.cash + x.upi)}</b></div><div><span>Tickets · passengers</span><b>${x.n} · ${x.pax}</b></div></div>
+  const run = !d.idle, x = tripTot(S.trip), all = hideRun() ? closedTot() : tripTot(S.day);
+  return `${run && !S.acc?.conductor ? `<div class="card"><h2>Trip ${d.trip} so far</h2><div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(x.cash + x.upi)}</b></div><div><span>Tickets · passengers</span><b>${x.n} · ${x.pax}</b></div></div>
       <div class="prow"><button type="button" class="big" data-a="printcur">Print trip ${d.trip} summary</button>${eyeBtn("viewcur", "trip summary")}</div></div>` : ""}
-    <div class="card"><h2>Today so far</h2><p class="sub">${esc(busOf(d.busId)?.plate || "")} · ${dmy(todayISO())} · ${(S._closed || []).length ? `${(S._closed || []).length} closed trip${(S._closed || []).length === 1 ? "" : "s"}` : "No closed trips yet"}${run ? ` · trip ${d.trip} running` : ""}</p>
+    <div class="card"><h2>Today so far</h2><p class="sub">${esc(busOf(d.busId)?.plate || "")} · ${dmy(todayISO())} · ${(S._closed || []).length ? `${(S._closed || []).length} closed trip${(S._closed || []).length === 1 ? "" : "s"}` : "No closed trips yet"}${run ? ` · trip ${d.trip} running${hideRun() ? " (counted when it closes)" : ""}` : ""}</p>
       <div class="kv" style="margin-top:8px"><div><span>Collection</span><b>${rs(all.cash + all.upi)}</b></div><div><span>Tickets · passengers</span><b>${all.n} · ${all.pax}</b></div></div>
       <div class="prow"><button type="button" class="${run ? "btn dark" : "big"}" data-a="printday">Print day summary</button>${eyeBtn("viewday", "day summary")}</div></div>` + more;
 }
@@ -1459,7 +1463,7 @@ document.addEventListener("click", async e => {
       const o = order(), p = o.indexOf(S.duty.at), q = p + (a === "next" ? 1 : -1); if (q >= 0 && q < o.length) { S.duty.at = o[q]; kvSet("duty", S.duty); sendTrip("open"); } paint(); }
     else if (a === "clr") { S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash"; paint(); } // clears the stage chosen too
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
-    else if (a === "printcur") { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
+    else if (a === "printcur" && !S.acc?.conductor) { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
     else if (a === "repprint") { const note = await printCanvas(draw(repLines()), true); if (note) toast(note, 4000); }
     else if (a === "repcsv") { const R = repState(), D = repData(); saveFile(`${R.kind}_report_${dmy(R.date).replace(/\//g, "-")}.csv`, csv([[REPORTS.find(r => r[0] === R.kind)[1], repHead()], ...D.flatMap(t => [[], ...(t.title ? [[t.title]] : []), ...(t.note ? [[t.note]] : [t.cols, ...t.rows, ...(t.foot.length ? [t.foot] : [])])])])); }
     else if (a === "preview") previewTicket();
@@ -1470,7 +1474,7 @@ document.addEventListener("click", async e => {
     else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); endDuty(); }; }); }
     else if (a === "printday") { const note = await printCanvas(draw(dayLines()), true); if (note) toast(note, 4000); }
     else if (a === "viewday") viewSlip(dayLines(), S.ta ? "நாள் சுருக்கம்" : "Day summary");
-    else if (a === "viewcur") viewSlip(tripLines(tripDoc("open")), S.ta ? `டிரிப் ${S.duty.trip} சுருக்கம்` : `Trip ${S.duty.trip} summary`);
+    else if (a === "viewcur" && !S.acc?.conductor) viewSlip(tripLines(tripDoc("open")), S.ta ? `டிரிப் ${S.duty.trip} சுருக்கம்` : `Trip ${S.duty.trip} summary`);
     else if (a === "csvday") saveFile(`tickets_${(busOf(S.duty.busId)?.plate || "bus").replace(/\W+/g, "")}_${dmy(todayISO()).replace(/\//g, "-")}.csv`, csv(ticketRows([...S.day])));
     else if (a === "csvviewer") { const T = (S.M.trips || []).filter(x => x.date === S.viewer.date); saveFile(`tickets_${dmy(S.viewer.date).replace(/\//g, "-")}.csv`, csv(ticketRows(T.flatMap(expandTrip)))); }
     else if (a === "csvoffice") { const { tickets } = officeData(); saveFile(`tickets_${dmy(S.office.date).replace(/\//g, "-")}.csv`, csv(ticketRows(tickets.filter(t => !S.office.bus || t.busId === S.office.bus)))); }
@@ -1685,7 +1689,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20o (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20p (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
