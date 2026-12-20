@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20w">
+<meta name="app-ver" content="2026-12-20x">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -790,6 +790,26 @@ function ticketCheck(no) {
   if (o.indexOf(t.to) <= P) return { cls: "bad", far: n, txt: what + L(" · travelled too far", " · இறங்கும் இடத்தைத் தாண்டி பயணம்") };
   return { cls: "ok", txt: what + L(" · valid", " · சரியானது") };
 }
+// The inspection slip: a short summary of the inspection screen, in Tamil when the machine is set to Tamil.
+function inspPrintLines() {
+  const d = S.duty, r = routeOf(d.routeId), x = tripTot(S.trip), D = inspData(), far = S._ckFar || [], ta = !!S.ta, L = (en, t) => ta ? t : en, now = new Date();
+  const kv = (a, b, o = {}) => ["", { cols: [[a], [String(b), { align: "right" }]], size: 18, ta, w: [0.82, 0.18], ...o }], W4 = [0.43, 0.19, 0.19, 0.19];
+  const out = [[L("INSPECTION REPORT", "பரிசோதனை அறிக்கை"), { size: 22, bold: true, align: "center", ta }],
+    ["", { cols: [[L("PRINTED ON", "அச்சிட்ட நேரம்")], [`${dmy(todayISO())} ${hm(now)}`, { align: "right" }]], size: 17, ta, w: [0.45, 0.55] }],
+    ["", { cols: [[L("ROUTE", "வழித்தடம்")], [r.name, { align: "right" }]], size: 17, ta, w: [0.35, 0.65] }],
+    kv(L("TRIP", "டிரிப்"), d.trip, { size: 17 }),
+    ["", { cols: [[L("STAGE", "ஸ்டேஜ்")], [`${D.P + 1} · ${stopName(r, d.at)}`, { align: "right" }]], size: 17, ta, w: [0.3, 0.7] }], ["", { rule: true }],
+    kv(L("PASSENGERS IN BUS NOW", "தற்போது பேருந்தில் உள்ள பயணிகள்"), D.n, { size: 20, bold: true }),
+    kv(L("TRIP AMOUNT SO FAR", "இதுவரை டிரிப் தொகை"), "Rs. " + Math.round(x.cash + x.upi), { size: 20, bold: true, w: [0.62, 0.38] }), ["", { rule: true }],
+    kv(L("Tickets Issued", "வழங்கிய டிக்கெட்டுகள்"), x.n), kv(L("Total Passengers ticketed", "டிக்கெட் பெற்ற மொத்த பயணிகள்"), x.pax),
+    [x.n ? L(`TICKET FROM ${D.first} TO ${D.last}`, `டிக்கெட் ${D.first} முதல் ${D.last} வரை`) : L("NO TICKETS YET", "டிக்கெட் இல்லை"), { size: 18, bold: true, ta }], ["", { rule: true }],
+    ["", { cols: [[L("STAGE", "ஸ்டேஜ்")], [L("ON", "ஏறியவர்"), { align: "right" }], [L("DOWN", "இறங்கியவர்"), { align: "right" }], [L("IN BUS", "பேருந்தில்"), { align: "right" }]], size: 14, bold: true, ta, w: W4 }],
+    ...D.stages.map(g => ["", { cols: [[`${D.o.indexOf(g.i) + 1} ${stopName(r, g.i)}`], [String(g.on), { align: "right" }], [String(g.off), { align: "right" }], [String(g.on - g.off), { align: "right" }]], size: 17, ta, bold: g.i === d.at, w: W4 }]), ["", { rule: true }],
+    D.next == null ? kv(L("Last stage", "கடைசி ஸ்டேஜ்"), "") : kv(L(`Passengers to get down at ${stopName(r, D.next)}`, `${stopName(r, D.next)} ஸ்டேஜில் இறங்குபவர்`), D.nextOff),
+    kv(L("TRAVELLED TOO FAR", "இறங்கும் இடத்தைத் தாண்டியவர்"), far.length, { bold: true })];
+  if (far.length) out.push(["T No " + far.join(", "), { size: 17 }]);
+  return out;
+}
 function inspHtml() {
   const d = S.duty, r = routeOf(d.routeId), x = tripTot(S.trip), D = inspData(), L = (en, ta) => S.ta ? ta : en, far = S._ckFar || [];
   const row = (a, b, cls = "") => `<div class="ir${cls}"><span>${a}</span><b>${b}</b></div>`, h = (n, en, ta) => `<h3>${n} · ${L(en, ta)}</h3>`;
@@ -811,7 +831,8 @@ function inspHtml() {
       <div class="row"><input id="ckNo" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="T No" aria-label="${L("Ticket number", "டிக்கெட் எண்")}" style="flex:2;min-width:100px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px"><button class="btn dark" type="submit">${L("Check", "சரிபார்")}</button></div>
       ${chk ? `<div class="msg ${chk.cls}" aria-live="polite">${esc(chk.txt)}</div>` : ""}</form>
     <div class="card insp">${h(6, "Travelled too far", "இறங்கும் இடத்தைத் தாண்டியவர்")}
-      ${row(far.length ? "T No " + far.join(", ") : L("None found in this check", "இந்தச் சரிபார்ப்பில் இல்லை"), far.length, far.length ? " warnt" : "")}</div>`;
+      ${row(far.length ? "T No " + far.join(", ") : L("None found in this check", "இந்தச் சரிபார்ப்பில் இல்லை"), far.length, far.length ? " warnt" : "")}</div>
+    <button type="button" class="big" data-a="inspprint" style="flex:none">${L("Print", "அச்சிடு")}</button>`;
 }
 function checkerHtml(r, x) {
   const d = S.duty, L = [...S.trip].reverse();
@@ -1567,6 +1588,7 @@ document.addEventListener("click", async e => {
     else if (a === "clr") { S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash"; paint(); } // clears the stage chosen too
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
     else if (a === "printcur" && !S.acc?.conductor) { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
+    else if (a === "inspprint") { if (!S._ckOk && S.acc?.conductor) return; const note = await printCanvas(draw(inspPrintLines()), true); if (note) toast(note, 4000); }
     else if (a === "repprint") { const note = await printCanvas(draw(repLines()), true); if (note) toast(note, 4000); }
     else if (a === "repcsv") { const R = repState(), D = repData(); saveFile(`${R.kind}_report_${dmy(R.date).replace(/\//g, "-")}.csv`, csv([[REPORTS.find(r => r[0] === R.kind)[1], repHead()], ...D.flatMap(t => [[], ...(t.title ? [[t.title]] : []), ...(t.note ? [[t.note]] : [t.cols, ...t.rows, ...(t.foot.length ? [t.foot] : [])])])])); }
     else if (a === "preview") previewTicket();
