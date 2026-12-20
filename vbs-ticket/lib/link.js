@@ -24,7 +24,7 @@ export async function fleetCall(op, body = {}) {
 }
 
 // A trip needs sending when it has just been closed, or when an earlier send did not get through.
-export const needsPush = (prev, next) => next?.status === "closed" && (prev?.status !== "closed" || String(prev?.sheet || "").startsWith("not sent"));
+export const needsPush = (prev, next) => !next?.train && next?.status === "closed" && (prev?.status !== "closed" || String(prev?.sheet || "").startsWith("not sent"));
 
 const SAY = { filled: "filled", "sheet already sent": "sheet already sent", "trip after 5": "trip after 5", "bus not found": "not sent: bus not in Fleet Operations", "no plate": "not sent: no bus number", "bad trip": "not sent: bad trip" };
 
