@@ -185,10 +185,14 @@ html.fo-boot.fo-login body::before{content:none}`;
       const openPin = () => {
         show("pin");
         const back = () => { document.getElementById("foPin")?.remove(); show("start"); };
-        pinPad({ title: "Conductor · நடத்துநர்", sub: st.pinReady ? "Enter the conductor PIN" : "The admin hasn't set the conductor PIN yet.", links: [["Back", back]],
+        // In Tamil when the ticket screen was last set to Tamil on this phone.
+        const ta = (() => { try { return localStorage.getItem("vt-ta") === "1"; } catch { return false; } })();
+        const taErr = m => !ta ? m : m === "Wrong PIN." ? "தவறான PIN." : /^Wrong PIN\. (\d+)/.test(m) ? `தவறான PIN. இன்னும் ${m.match(/(\d+)/)[1]} முறை முயலலாம்.`
+          : /^Too many wrong PINs/.test(m) ? "பல முறை தவறான PIN. சிறிது நேரம் கழித்து முயலவும், அல்லது அட்மினிடம் PIN கேட்கவும்." : m === "The admin hasn't set the conductor PIN yet." ? "அட்மின் இன்னும் நடத்துநர் PIN அமைக்கவில்லை." : m;
+        pinPad({ title: "Conductor · நடத்துநர்", sub: ta ? (st.pinReady ? "நடத்துநர் PIN-ஐ உள்ளிடவும்" : "அட்மின் இன்னும் நடத்துநர் PIN அமைக்கவில்லை.") : (st.pinReady ? "Enter the conductor PIN" : "The admin hasn't set the conductor PIN yet."), links: [[ta ? "பின்செல்" : "Back", back]],
           onDone: async (pin, ui) => {
             try { await api("auth", { action: "conductorpin", pin }); setLast("conductor"); location.reload(); }
-            catch (er) { ui.clear(); ui.err(er.message); }
+            catch (er) { ui.clear(); ui.err(taErr(er.message)); }
           } });
       };
       $("foCond").onclick = openPin;
