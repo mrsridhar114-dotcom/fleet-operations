@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20t">
+<meta name="app-ver" content="2026-12-20u">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -807,7 +807,7 @@ const eyeBtn = (a, what) => `<button type="button" class="eyeb" data-a="${a}" ar
 function collLines() {
   const d = S.duty, T = [...(S._closed || [])].sort((a, b) => a.trip - b.trip), now = new Date(), money = v => String(Math.round(Number(v || 0)));
   const K = S.day.filter(k => !k.void && T.some(t => t.trip === k.trip)).sort((a, b) => a.seq - b.seq), sum = f => K.reduce((a, k) => a + f(k), 0);
-  const no = k => k ? String(k.seq || Number(String(k.no).split("-").pop())) : "-", rt = t => (t.routeName || "").replace(/\s*[–-]\s*/, "–");
+  const no = k => k ? String(k.seq || Number(String(k.no).split("-").pop())) : "-", rt = t => routeOf(t.routeId)?.name || t.routeName || ""; // as named in the route master now
   const lastAt = T.at(-1)?.closedAt, L = [["COLLECTION REPORT", { size: 22, bold: true, align: "center" }],
     ["", { pair: ["PRINTED ON", `${dmy(todayISO())} ${hm(now)}`], size: 17 }],
     ["", { pair: ["START", `${dmy(d.date)} ${d.startedAt ? hm(new Date(d.startedAt)) : ""}`], size: 17 }],
@@ -1051,7 +1051,7 @@ function repData() {
   const sum = (L, f) => L.reduce((a, k) => a + f(k), 0), lugRate = t => lugOf(routeOf(t.routeId) || {});
   if (R.kind === "live") return liveData(T, ok, sum);
   if (R.kind === "trips") return [{ cols: ["Bus", "Route", "Duty", "Trip", "U/D", "First ticket", "Last ticket", "Tickets", "Amount"], num: [2, 3, 5, 6, 7, 8],
-    rows: T.map(t => [t.busPlate, t.routeName + live(t), t.dn || 1, t.trip, t.dir === -1 ? "D" : "U", tkNo({ no: t.firstNo }), tkNo({ no: t.lastNo }), t.tickets, t.amt]),
+    rows: T.map(t => [t.busPlate, (routeOf(t.routeId)?.name || t.routeName) + live(t), t.dn || 1, t.trip, t.dir === -1 ? "D" : "U", tkNo({ no: t.firstNo }), tkNo({ no: t.lastNo }), t.tickets, t.amt]),
     foot: ["Total", "", "", "", "", "", "", sum(T, t => t.tickets || 0), sum(T, t => t.amt || 0)] }];
   if (R.kind === "day") {
     const K = T.map(t => ({ t, L: ok(expandTrip(t)) }));
@@ -1719,7 +1719,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20t (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20u (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
