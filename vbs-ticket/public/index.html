@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21e">
+<meta name="app-ver" content="2026-12-21f">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -453,7 +453,30 @@ async function closeTrip() {
   // Between trips: the next one starts only when the conductor chooses its starting place (home screen › Start a trip).
   d.lastClosed = { ...doc, tk: undefined, endAt: d.at, endName: r.stops[d.at]?.n || "" }; d.trip++; d.idle = true; d.insp = []; await kvSet("duty", d);
   S.view = "home"; S.to = null; await loadDay(); paint();
-  toast(S.acc?.conductor ? (S.ta ? `டிரிப் ${doc.trip} முடிந்தது · ${rs(doc.amt)}` : `Trip ${doc.trip} closed · ${rs(doc.amt)}`) : !fleetOn() ? `Trip ${doc.trip} closed · ${rs(doc.amt)} kept in VBS Ticket` : doc.sheetTrip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`, 4000);
+  // The conductor gets the closing message with the Send to office question instead (see "closetrip").
+  if (!S.acc?.conductor) toast(!fleetOn() ? `Trip ${doc.trip} closed · ${rs(doc.amt)} kept in VBS Ticket` : doc.sheetTrip <= 5 ? `Trip ${doc.trip} closed · ${rs(doc.amt)} goes to the Fleet Operations trip sheet` : `Trip ${doc.trip} closed · the trip sheet has 5 trips; the office sees this one in Tickets`, 4000);
+}
+// Send to office: the collection report as a picture (and a short text) through the phone's share sheet, so the
+// conductor picks WhatsApp and the office group. Without picture sharing, WhatsApp opens with the text only.
+function officeShare(kind, trip) {
+  const d = S.duty, T = S._closed || [], K = S.day.filter(k => !k.void && T.some(t => t.trip === k.trip)), amt = k => K.filter(k).reduce((a, x) => a + x.amt, 0);
+  const no = k => k ? String(k.seq || Number(String(k.no).split("-").pop())) : "-", plate = busOf(d?.busId)?.plate || "";
+  const text = [`${S.M.settings.company || "VBS"} · ${plate} · ${dmy(d?.date || todayISO())}`, kind === "day" ? `Day closed · ${T.length} trip${T.length === 1 ? "" : "s"}` : kind === "trip" ? `Trip ${trip} closed` : `Collection so far · ${T.length} closed trip${T.length === 1 ? "" : "s"}`,
+    `Collection Rs. ${Math.round(amt(() => true))} (Cash ${Math.round(amt(k => k.pay !== "UPI"))}, UPI ${Math.round(amt(k => k.pay === "UPI"))})`, `Tickets ${no(K[0])} to ${no(K.at(-1))}`].join("\n");
+  return { text, cv: draw(collLines()) };
+}
+async function sendOffice(x) {
+  try {
+    const blob = await new Promise(r => x.cv.toBlob(r, "image/png")), file = blob && new File([blob], "collection-report.png", { type: "image/png" });
+    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: x.text }); return; }
+  } catch (e) { if (e?.name === "AbortError") return; }
+  location.href = "https://wa.me/?text=" + encodeURIComponent(x.text);
+}
+function offerSend(x, title) {
+  const L = (en, ta) => S.ta ? ta : en;
+  dialog(`<h2>${title}</h2><p class="sub">${L("Send the collection report to the office WhatsApp group?", "வசூல் அறிக்கையை அலுவலக WhatsApp குழுவுக்கு அனுப்பவா?")}</p>
+    <div class="row"><button type="button" class="btn" data-x>${L("Later", "பிறகு")}</button><button type="button" class="big" data-ok style="flex:2">${L("Send to office", "அலுவலகத்துக்கு அனுப்பு")}</button></div>`,
+    (dl, close) => { dl.querySelector("[data-x]").onclick = close; dl.querySelector("[data-ok]").onclick = () => { close(); sendOffice(x); }; });
 }
 async function endDuty() {
   S.duty = null; await kvSet("duty", null); S.view = "home";
@@ -624,7 +647,7 @@ const TA = {
   "Print report": "அறிக்கை அச்சிடு", "Nothing to print yet": "அச்சிட இன்னும் எதுவும் இல்லை", "Start a duty first. The day's report then shows its trips.": "முதலில் டியூட்டி தொடங்கவும். பிறகு அன்றைய அறிக்கையில் டிரிப்கள் தெரியும்.",
   "All reports": "அனைத்து அறிக்கைகள்", "Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.": "டிரிப் விவரம், நாள் அறிக்கை, கட்டண வாரியாக, ஸ்டேஜ் வாரியாக, டிக்கெட் பட்டியல், லக்கேஜ் — கடந்த இரண்டு மாதங்களின் எந்த நாளுக்கும்.",
   "Open all reports": "அனைத்து அறிக்கைகளையும் திற", "The inspection report is open during a trip.": "டிரிப் நடக்கும்போது மட்டும் பரிசோதனை அறிக்கை திறக்கும்.",
-  "Reports": "அறிக்கைகள்", "Report": "அறிக்கை", "Machine live": "மெஷின் நேரலை", "Trip details": "டிரிப் விவரம்", "Day report": "நாள் அறிக்கை", "Fare-wise report": "கட்டண வாரியான அறிக்கை",
+  "Reports": "அறிக்கைகள்", "Send to office": "அலுவலகத்துக்கு அனுப்பு", "Report": "அறிக்கை", "Machine live": "மெஷின் நேரலை", "Trip details": "டிரிப் விவரம்", "Day report": "நாள் அறிக்கை", "Fare-wise report": "கட்டண வாரியான அறிக்கை",
   "Ticket summary (stage-wise)": "ஸ்டேஜ் வாரியான டிக்கெட் சுருக்கம்", "Ticket list (invoice details)": "டிக்கெட் பட்டியல்", "Luggage details": "லக்கேஜ் விவரம்",
   "Date": "தேதி", "Bus": "பேருந்து", "Route": "வழித்தடம்", "Duty": "டியூட்டி", "Trip": "டிரிப்", "Trips": "டிரிப்கள்", "First ticket": "முதல் டிக்கெட்", "Last ticket": "கடைசி டிக்கெட்",
   "Start": "தொடக்கம்", "End": "முடிவு", "Passengers": "பயணிகள்", "Pax": "பயணிகள்", "Luggage": "லக்கேஜ்", "Luggage ₹": "லக்கேஜ் ₹", "Amount": "தொகை", "Tickets": "டிக்கெட்டுகள்",
@@ -907,7 +930,7 @@ function reportHtml() {
     if (!onDuty()) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>`;
     // The slip fits the screen above the Print button, without scrolling.
     return `<div class="pv coll"><img src="${draw(collLines()).toDataURL()}" alt="Collection report"></div>
-      <button type="button" class="big" style="width:100%;flex:none;margin-top:10px" data-a="printcoll">Print</button>`;
+      <div class="row" style="margin-top:10px"><button type="button" class="big" style="flex:1" data-a="printcoll">Print</button><button type="button" class="btn" style="flex:1;min-height:58px" data-a="sendcoll">Send to office</button></div>`;
   }
   const more = S.acc?.conductor ? "" : `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
       <button type="button" class="btn dark" style="width:100%;margin-top:10px" data-v="reports">Open all reports</button></div>`;
@@ -1667,8 +1690,10 @@ document.addEventListener("click", async e => {
     else if (a === "inspoff") ckLog("Tapped Inspection report", "no trip running"), toast("The inspection report is open during a trip.");
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
-    else if (a === "closetrip") { b.disabled = true; await closeTrip(); S._closed = await closedTrips(); paint(); }
-    else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); endDuty(); }; }); }
+    else if (a === "closetrip") { b.disabled = true; const n = S.duty.trip; await closeTrip(); S._closed = await closedTrips(); paint();
+      if (S.acc?.conductor) { const amt = ((S._closed || []).find(t => t.trip === n)?.amt) || 0; offerSend(officeShare("trip", n), S.ta ? `டிரிப் ${n} முடிந்தது · ${rs(amt)}` : `Trip ${n} closed · ${rs(amt)}`); } }
+    else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); const x = S.acc?.conductor && (S._closed || []).length ? officeShare("day") : null; await endDuty(); if (x) offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed"); }; }); }
+    else if (a === "sendcoll") sendOffice(officeShare("now"));
     else if (a === "printcoll") { const note = await printCanvas(draw(collLines()), true); if (note) toast(note, 4000); }
     else if (a === "printday") { const note = await printCanvas(draw(dayLines()), true); if (note) toast(note, 4000); }
     else if (a === "viewday") viewSlip(dayLines(), S.ta ? "நாள் சுருக்கம்" : "Day summary");
