@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21f">
+<meta name="app-ver" content="2026-12-21g">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -472,11 +472,14 @@ async function sendOffice(x) {
   } catch (e) { if (e?.name === "AbortError") return; }
   location.href = "https://wa.me/?text=" + encodeURIComponent(x.text);
 }
-function offerSend(x, title) {
+// The conductor's answer is written to the log (Office › Reports › Send to office log): Send to office, Later, or the
+// question closed by tapping outside it.
+function offerSend(x, title, when) {
   const L = (en, ta) => S.ta ? ta : en;
   dialog(`<h2>${title}</h2><p class="sub">${L("Send the collection report to the office WhatsApp group?", "வசூல் அறிக்கையை அலுவலக WhatsApp குழுவுக்கு அனுப்பவா?")}</p>
     <div class="row"><button type="button" class="btn" data-x>${L("Later", "பிறகு")}</button><button type="button" class="big" data-ok style="flex:2">${L("Send to office", "அலுவலகத்துக்கு அனுப்பு")}</button></div>`,
-    (dl, close) => { dl.querySelector("[data-x]").onclick = close; dl.querySelector("[data-ok]").onclick = () => { close(); sendOffice(x); }; });
+    (dl, close) => { dl.querySelector("[data-x]").onclick = () => { ckLog("Later", when, "send"); close(); }; dl.querySelector("[data-ok]").onclick = () => { ckLog("Send to office", when, "send"); close(); sendOffice(x); }; },
+    () => ckLog("Closed without choosing", when, "send"));
 }
 async function endDuty() {
   S.duty = null; await kvSet("duty", null); S.view = "home";
@@ -1128,8 +1131,8 @@ function viewerDay() {
    The reports of the old ticket machines, worked out from the trips of one day (closed and running), for the office and
    the viewer: Trip details, Day report, Fare-wise, Ticket summary (stage-wise), Ticket list (invoice details) and Luggage.
    Duty is the old "schedule" (SCH): a bus's first duty of the day is duty 1. Voided tickets are left out of the counts. */
-const REPORTS = [["live", "Machine live"], ["trips", "Trip details"], ["day", "Day report"], ["fare", "Fare-wise report"], ["stage", "Ticket summary (stage-wise)"], ["list", "Ticket list (invoice details)"], ["lug", "Luggage details"], ["insp", "Inspection access log"]];
-const repKinds = () => REPORTS.filter(r => r[0] !== "insp" || S.acc?.admin); // the inspection log is for admins only
+const REPORTS = [["live", "Machine live"], ["trips", "Trip details"], ["day", "Day report"], ["fare", "Fare-wise report"], ["stage", "Ticket summary (stage-wise)"], ["list", "Ticket list (invoice details)"], ["lug", "Luggage details"], ["insp", "Inspection access log"], ["send", "Send to office log"]];
+const repKinds = () => REPORTS.filter(r => !["insp", "send"].includes(r[0]) || S.acc?.admin); // the inspection log is for admins only
 const repState = () => S.rep ||= { kind: "live", date: todayISO(), bus: "", dn: "", trip: "", duty: "" };
 // The duties of a day (bus and duty number), each with the time its first trip started: the Day report's "Duty time".
 function repDuties(date, bus) {
@@ -1154,6 +1157,7 @@ function repData() {
   const sum = (L, f) => L.reduce((a, k) => a + f(k), 0), lugRate = t => lugOf(routeOf(t.routeId) || {});
   if (R.kind === "live") return liveData(T, ok, sum);
   if (R.kind === "insp") return inspLogData(R);
+  if (R.kind === "send") return sendLogData(R);
   if (R.kind === "trips") return [{ cols: ["Bus", "Route", "Duty", "Trip", "U/D", "First ticket", "Last ticket", "Tickets", "Amount"], num: [2, 3, 5, 6, 7, 8],
     rows: T.map(t => [t.busPlate, (routeOf(t.routeId)?.name || t.routeName) + live(t), t.dn || 1, t.trip, t.dir === -1 ? "D" : "U", tkNo({ no: t.firstNo }), tkNo({ no: t.lastNo }), t.tickets, t.amt]),
     foot: ["Total", "", "", "", "", "", "", sum(T, t => t.tickets || 0), sum(T, t => t.amt || 0)] }];
@@ -1180,7 +1184,7 @@ function repData() {
 // Inspection access log: per bus and duty, how often the report was tapped, wrong PINs, cancels, openings, ticket checks
 // and prints; then every entry in time order, wrong PINs and lock-outs marked.
 function inspLogData(R) {
-  const E = (S.M.inspLog || []).filter(e => e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const E = (S.M.inspLog || []).filter(e => (e.kind || "insp") === "insp" && e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const is = (e, w) => e.action.startsWith(w), by = new Map();
   for (const e of E) { const k = (e.busPlate || "No duty") + "|" + (e.dn || 1); if (!by.has(k)) by.set(k, { plate: e.busPlate || "No duty", dn: e.dn || 1, L: [] }); by.get(k).L.push(e); }
   const n = (L, w) => L.filter(e => is(e, w)).length, cnt = L => [n(L, "Tapped"), n(L, "Wrong PIN"), n(L, "Cancelled"), n(L, "Correct PIN"), n(L, "Checked"), n(L, "Printed")];
@@ -1189,6 +1193,17 @@ function inspLogData(R) {
       rows: G.map(g => [g.plate, g.dn, ...cnt(g.L)]), hl: G.map((g, i) => cnt(g.L)[1] ? i : -1).filter(i => i >= 0), foot: ["Total", "", ...tot] },
     { title: "Every action", nw: true, cols: ["Time", "Bus", "Duty", "Trip", "Stage", "Action", "Detail"], num: [2, 3],
       rows: E.map(e => [e.time, e.busPlate || "-", e.dn || 1, e.trip || "-", e.stage || "-", e.action, e.detail]), hl: E.map((e, i) => /Wrong/.test(e.action) ? i : -1).filter(i => i >= 0), foot: [] }];
+}
+// Send to office log: after each closed trip and day, did the conductor tap Send to office or Later; and sends from
+// the Print report screen. A "Later" or a question closed without an answer is marked.
+function sendLogData(R) {
+  const E = (S.M.inspLog || []).filter(e => e.kind === "send" && e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at))), by = new Map();
+  for (const e of E) { const k = (e.busPlate || "-") + "|" + (e.dn || 1); if (!by.has(k)) by.set(k, { plate: e.busPlate || "-", dn: e.dn || 1, L: [] }); by.get(k).L.push(e); }
+  const cnt = L => [L.filter(e => e.action === "Send to office" && e.detail !== "from Print report").length, L.filter(e => e.action === "Later").length, L.filter(e => e.action === "Closed without choosing").length, L.filter(e => e.detail === "from Print report").length];
+  const G = [...by.values()], bad = e => e.action !== "Send to office";
+  return [{ title: "Summary", nw: true, cols: ["Bus", "Duty", "Sent after closing", "Later", "Closed without choosing", "Sent from Print report"], num: [1, 2, 3, 4, 5],
+      rows: G.map(g => [g.plate, g.dn, ...cnt(g.L)]), hl: G.map((g, i) => cnt(g.L)[1] + cnt(g.L)[2] ? i : -1).filter(i => i >= 0), foot: ["Total", "", ...cnt(E)] },
+    { title: "Every answer", nw: true, cols: ["Time", "Bus", "Duty", "Choice", "When"], num: [2], rows: E.map(e => [e.time, e.busPlate || "-", e.dn || 1, e.action, e.detail]), hl: E.map((e, i) => bad(e) ? i : -1).filter(i => i >= 0), foot: [] }];
 }
 const dutyLabel = g => !g ? "" : `${g.at ? hm(new Date(g.at)) : "--:--"} · Duty ${g.dn}${S.rep?.bus ? "" : " · " + g.plate}`;
 // Machine live: the day's trips with their collection; then, for the trip running now, the passengers on the bus at the
@@ -1215,10 +1230,10 @@ function liveData(T, ok, sum) {
 function repHead() {
   const R = repState(), bus = R.bus ? (S.M.buses.find(b => b.id === R.bus)?.plate || (S.M.trips || []).find(t => t.busId === R.bus)?.busPlate || "") : "All buses";
   if (R.kind === "live") { const b = liveBus(); return [dmy(todayISO()), S.M.buses.find(x => x.id === b)?.plate || (S.M.trips || []).find(t => t.busId === b)?.busPlate || "No bus out today", "refreshes by itself"].join(" · "); }
-  return [dmy(R.date), bus, ...(["trips", "day", "insp"].includes(R.kind) ? [] : [R.dn ? "Duty " + R.dn : "All duties", R.trip ? "Trip " + R.trip : "All trips"]), ...(R.kind === "day" && R.duty ? [dutyLabel(repDuties(R.date, R.bus).find(g => g.k === R.duty))] : [])].join(" · ");
+  return [dmy(R.date), bus, ...(["trips", "day", "insp", "send"].includes(R.kind) ? [] : [R.dn ? "Duty " + R.dn : "All duties", R.trip ? "Trip " + R.trip : "All trips"]), ...(R.kind === "day" && R.duty ? [dutyLabel(repDuties(R.date, R.bus).find(g => g.k === R.duty))] : [])].join(" · ");
 }
 function reportsHtml() {
-  const R = repState(), live = R.kind === "live", day = (S.M.trips || []).filter(t => t.date === (live ? todayISO() : R.date)), byTrip = !["trips", "day", "live", "insp"].includes(R.kind);
+  const R = repState(), live = R.kind === "live", day = (S.M.trips || []).filter(t => t.date === (live ? todayISO() : R.date)), byTrip = !["trips", "day", "live", "insp", "send"].includes(R.kind);
   const buses = [...new Map([...S.M.buses.map(b => [b.id, b.plate]), ...day.map(t => [t.busId, t.busPlate])]).entries()];
   const inBus = day.filter(t => !R.bus || t.busId === R.bus), dns = [...new Set(inBus.map(t => t.dn || 1))].sort((a, b) => a - b), trips = [...new Set(inBus.filter(t => !R.dn || String(t.dn || 1) === R.dn).map(t => t.trip))].sort((a, b) => a - b);
   const sel = (id, lab, v, opts) => `<label class="fr" for="${id}"><span>${lab}</span><select id="${id}"><option value="">All</option>${opts.map(([k, l]) => `<option value="${esc(k)}"${String(k) === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
@@ -1385,10 +1400,10 @@ async function api(path, body) {
 async function linkStatus() { if (!office()) return; api("auth", { action: "status" }).then(r => { S.office.pinReady = r.pinReady; paint(); }).catch(() => {}); try { S.office.link = await api("link", { op: "status" }); } catch (e) { S.office.link = { ready: true, ok: false, error: e.message }; } paint(); }
 
 /* ================= dialogs ================= */
-function dialog(html, wire) {
+function dialog(html, wire, onOut) {
   const ov = document.createElement("div"); ov.className = "ov"; ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
   document.body.appendChild(ov); const close = () => ov.remove();
-  ov.addEventListener("click", e => { if (e.target === ov) close(); });
+  ov.addEventListener("click", e => { if (e.target === ov) { close(); onOut?.(); } });
   taDom(ov); wire(ov.querySelector(".sheet"), close); setTimeout(() => ov.querySelector("button,input")?.focus(), 30); return close;
 }
 // Checker PIN: set by the admin (Office › Settings) and kept with the ticket settings as a slow salted hash, so it is
@@ -1401,10 +1416,10 @@ async function pinHash(pin, salt, it) {
 // The inspection log: every tap on Inspection report, each PIN try (never the digits), opening, ticket checks, prints
 // and closing, with the bus, duty, trip and stage. It goes to the office like the trips (and waits while there's no
 // signal); only an admin can read it (Office › Reports › Inspection access log).
-function ckLog(action, detail = "") {
+function ckLog(action, detail = "", kind = "insp") {
   try {
-    const d = onDuty() ? S.duty : null, r = d && routeOf(d.routeId), now = new Date(), id = `${S.machine?.id || "m"}_${now.getTime()}_${uid()}`;
-    const e = { id, date: todayISO(), time: hm(now), at: now.toISOString(), action, detail: String(detail || "").slice(0, 200), machine: S.machine?.id || "", byAcct: S.me?.id || "", byName: who(),
+    const d = onDuty() ? S.duty : S._lastEnded || null, r = d && routeOf(d.routeId), now = new Date(), id = `${S.machine?.id || "m"}_${now.getTime()}_${uid()}`;
+    const e = { id, kind, date: todayISO(), time: hm(now), at: now.toISOString(), action, detail: String(detail || "").slice(0, 200), machine: S.machine?.id || "", byAcct: S.me?.id || "", byName: who(),
       busId: d?.busId || "", busPlate: (d && busOf(d.busId)?.plate) || "", dn: d?.dn || 1, trip: d && !d.idle ? d.trip : 0, stage: d && !d.idle && r ? r.stops[d.at]?.n || "" : "", conductorName: d?.conductorName || "" };
     queue({ key: "ck:" + id, op: "set", coll: "inspLog", id, data: e }, true).catch(() => {});
   } catch {}
@@ -1691,9 +1706,9 @@ document.addEventListener("click", async e => {
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
     else if (a === "closetrip") { b.disabled = true; const n = S.duty.trip; await closeTrip(); S._closed = await closedTrips(); paint();
-      if (S.acc?.conductor) { const amt = ((S._closed || []).find(t => t.trip === n)?.amt) || 0; offerSend(officeShare("trip", n), S.ta ? `டிரிப் ${n} முடிந்தது · ${rs(amt)}` : `Trip ${n} closed · ${rs(amt)}`); } }
-    else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); const x = S.acc?.conductor && (S._closed || []).length ? officeShare("day") : null; await endDuty(); if (x) offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed"); }; }); }
-    else if (a === "sendcoll") sendOffice(officeShare("now"));
+      if (S.acc?.conductor) { const amt = ((S._closed || []).find(t => t.trip === n)?.amt) || 0; offerSend(officeShare("trip", n), S.ta ? `டிரிப் ${n} முடிந்தது · ${rs(amt)}` : `Trip ${n} closed · ${rs(amt)}`, `after closing trip ${n}`); } }
+    else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); const x = S.acc?.conductor && (S._closed || []).length ? officeShare("day") : null; S._lastEnded = { ...S.duty, idle: true }; await endDuty(); if (x) offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed", "after closing the day"); }; }); }
+    else if (a === "sendcoll") { ckLog("Send to office", "from Print report", "send"); sendOffice(officeShare("now")); }
     else if (a === "printcoll") { const note = await printCanvas(draw(collLines()), true); if (note) toast(note, 4000); }
     else if (a === "printday") { const note = await printCanvas(draw(dayLines()), true); if (note) toast(note, 4000); }
     else if (a === "viewday") viewSlip(dayLines(), S.ta ? "நாள் சுருக்கம்" : "Day summary");
