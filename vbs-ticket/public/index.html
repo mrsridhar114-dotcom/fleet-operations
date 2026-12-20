@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21a">
+<meta name="app-ver" content="2026-12-21b">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -13,14 +13,14 @@
 /* VBS Ticket: the conductor's ticket machine and its office, on VBS Ticket's own server and database. Two ways in:
    Conductor (the one PIN the admin sets) and Admin (user ID and password). Buses, conductors, routes and fares are kept there.
    The only link to Fleet Operations is on the server: each closed trip's amount goes into that bus's route trip sheet. */
-:root{--bg:#d5dbe0;--panel:#fff;--ink:#0b0d0f;--mut:#4a535c;--line:#c6ced5;--soft:#eef1f3;--red:#e8251a;--redd:#b8160d;--ok:#1f6b3a;--warn:#8a4b00;--dark:#0b0d0f;
+:root{--pri:#0F766E;--bg:#d5dbe0;--panel:#fff;--ink:#0b0d0f;--mut:#4a535c;--line:#c6ced5;--soft:#eef1f3;--red:#e8251a;--redd:#b8160d;--ok:#1f6b3a;--warn:#8a4b00;--dark:#0b0d0f;
   --ta:"Noto Sans Tamil","Latha","Vijaya",system-ui,sans-serif;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
 body{min-height:100vh;min-height:100dvh}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
 [hidden]{display:none!important}
 .ta{font-family:var(--ta)}
 #app{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:#f4f6f7}
@@ -98,8 +98,8 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tile{min-height:116px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 8px;text-align:center}
 .tile svg{width:34px;height:34px}.tile b{font-size:17px;line-height:1.2}.tile small{font-size:13px;color:var(--mut)}
-.tile.pri{background:var(--red);border-color:var(--red);color:#fff}.tile.pri small{color:#ffe1de}
-.big{flex:1 1 auto;height:58px;border:0;border-radius:12px;background:var(--red);color:#fff;font-size:18px;font-weight:800}
+.tile.pri{background:var(--pri);border-color:var(--pri);color:#fff}.tile.pri small{color:rgba(255,255,255,.85)}
+.big{flex:1 1 auto;height:58px;border:0;border-radius:12px;background:var(--pri);color:#fff;font-size:18px;font-weight:800}.big.red{background:var(--red)}
 .big:disabled{background:var(--line);color:#6b747c;cursor:not-allowed}
 .btn{height:46px;border-radius:11px;border:1px solid var(--line);background:#fff;font-weight:700;padding:0 14px}
 .btn.dark{background:var(--dark);color:#fff;border-color:var(--dark)}
@@ -124,6 +124,7 @@ button.lg{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;m
 .ckpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px}.ckpad button{height:54px;font-size:22px;border:1px solid var(--line);border-radius:12px;background:#fff}.ckpad .ckx{font-size:15px}
 table.t.nw th,table.t.nw td{white-space:nowrap}table.t.nw td:last-child:not(.n){white-space:normal;min-width:230px}
 .bar .so.lg2{min-width:44px;padding:0 8px;font-weight:800}
+.swr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sw{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;font-size:14px;text-align:left}.sw i{width:22px;height:22px;border-radius:6px;background:var(--c);flex:none}.sw[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .kv span{font-size:12.5px;color:var(--mut);display:block}.kv b{font-size:19px}
@@ -707,7 +708,19 @@ document.addEventListener("input", e => { const k = boxKey(e.target); if (k) typ
   if (e.target.dataset?.fare != null && $("fareCnt")) $("fareCnt").textContent = [...document.querySelectorAll("[data-fare]")].filter(i => i.value.trim() !== "").length; if (e.target.closest?.("#stopList") || e.target.id?.startsWith("re") || e.target.dataset?.fare != null) routeRead = false; }, true);
 document.addEventListener("click", e => { if (e.target.closest?.("button,[data-a]")) typed.clear(); }, true);
 document.addEventListener("submit", () => typed.clear(), true);
+// The app's main colour (tiles, main buttons), chosen by the admin in Office › Settings and kept on each machine so it
+// shows straight away, even before the settings arrive. Red stays for warnings (close trip, sign out).
+const THEMES = [["#0F766E", "Deep teal"], ["#1D4ED8", "Royal blue"], ["#4338CA", "Indigo"], ["#15803D", "Green"], ["#9F1239", "Maroon"], ["#E8251A", "Red"]];
+const okHex = c => /^#[0-9a-f]{6}$/i.test(c || "");
+// Contrast of white text on the colour (WCAG): 4.5 or more reads well.
+const onWhite = c => { const L = [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), l = 0.2126 * L[0] + 0.7152 * L[1] + 0.0722 * L[2]; return 1.05 / (l + 0.05); };
+function applyTheme() {
+  const c = S.M?.settings?.theme;
+  if (okHex(c)) { document.documentElement.style.setProperty("--pri", c); try { localStorage.setItem("vt-theme", c); } catch {} }
+}
+try { const c = localStorage.getItem("vt-theme"); if (okHex(c)) document.documentElement.style.setProperty("--pri", c); } catch {}
 function render() {
+  applyTheme();
   if (S.office?.edit && $("reName")?.dataset.rid === S.office.edit.id && !routeRead) readRoute(); // only the route that is on screen
   const keep = [...typed].map(k => { const el = document.querySelector(k); return el && [k, el.type === "checkbox" ? el.checked : el.value]; }).filter(Boolean);
   const act = document.activeElement, ak = boxKey(act), sel = ak && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
@@ -987,7 +1000,7 @@ function closeHtml(r, x) {
   return `<div class="card"><h2${c}>${T(`Close Trip ${S.duty.trip}`, `டிரிப் ${S.duty.trip} முடி`)}</h2><div class="kv" style="margin-top:8px"><div><span${c}>${T("Tickets", "டிக்கெட்டுகள்")}</span><b>${x.n}</b></div><div><span${c}>${T("Passengers", "பயணிகள்")}</span><b>${x.pax}</b></div><div><span${c}>${T("Cash", "பணம்")}</span><b>${rs(x.cash)}</b></div><div><span${c}>${T("UPI", "QR குறியீடு")}</span><b>${rs(x.upi)}</b></div></div>
     ${x.voids ? `<p class="sub${S.ta ? " ta" : ""}" style="margin-top:8px">${T(`${x.voids} voided ticket${x.voids === 1 ? " is" : "s are"} kept on record and not counted.`, `ரத்து செய்த ${x.voids} டிக்கெட் பதிவில் உள்ளது, கணக்கில் சேர்க்கப்படவில்லை.`)}</p>` : ""}
     ${S.acc?.conductor ? "" : !fleetOn() ? `<p class="sub" style="margin-top:8px">Kept in VBS Ticket. Sending to Fleet Operations is switched off for now.</p>` : sheetNo() > 5 ? `<div class="msg" style="margin-top:10px">The Fleet Operations trip sheet has Trip 1 to Trip 5. Trip ${S.duty.trip} is kept in Tickets for the office.</div>` : `<p class="sub" style="margin-top:8px">${rs(x.cash + x.upi)} goes into Trip ${S.duty.trip} of today's Fleet Operations trip sheet for ${esc(busOf(S.duty.busId)?.plate || "")}, if that sheet hasn't been sent to the office yet. The Day tab shows how it went.</p>`}
-    <button type="button" class="big${S.ta ? " ta" : ""}" style="width:100%;margin-top:12px" data-a="closetrip">${T("Close trip", "டிரிப் முடி")} · ${rs(x.cash + x.upi)}</button></div>`;
+    <button type="button" class="big red${S.ta ? " ta" : ""}" style="width:100%;margin-top:12px" data-a="closetrip">${T("Close trip", "டிரிப் முடி")} · ${rs(x.cash + x.upi)}</button></div>`;
 }
 // What happened to a closed trip's amount, in words: the server sets trip.sheet after sending it to Fleet Operations
 function sheetSay(st, onServer = true) {
@@ -1266,7 +1279,7 @@ function settingsHtml() {
     <label class="f" for="seUpiN">Name shown in the passenger's UPI app<input id="seUpiN" value="${esc(s.upiName || "")}" maxlength="40"></label>
     <button class="btn dark" type="submit">Save</button></form>
   ${busesCard()}${conductorsCard()}
-  ${pinCard()}${ckPinCard()}${linkCard()}${usersCard()}`;
+  ${themeCard()}${pinCard()}${ckPinCard()}${linkCard()}${usersCard()}`;
 }
 const inp = (id, ph, extra = "") => `<input id="${id}" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="${ph}" aria-label="${ph}" ${extra}>`;
 // Buses: on the shared app the plate number is how Fleet Operations finds the bus for its trip sheet.
@@ -1299,6 +1312,20 @@ function pinCard() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductor PIN</h3>
     <p class="sub">All conductors use this one PIN to open the ticket machine. ${set === false ? "<b>Not set yet:</b> conductors can't start until you set it." : "Changing it signs every conductor phone out; give the new PIN to the conductors."}</p>
     <div class="row"><input id="newPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 4-digit PIN" aria-label="New conductor PIN"><button type="button" class="btn dark" data-a="pinset">${set === false ? "Set PIN" : "Change PIN"}</button></div></div>`;
+}
+// The app's main colour for every machine and screen.
+function themeCard() {
+  const cur = okHex(S.M.settings?.theme) ? S.M.settings.theme.toUpperCase() : THEMES[0][0];
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>App colour</h3>
+    <p class="sub">The colour of the main tiles and buttons on every ticket machine. Red stays for warnings such as Close the trip.</p>
+    <div class="swr">${THEMES.map(([c, n]) => `<button type="button" class="sw" data-theme="${c}" aria-pressed="${c === cur}" style="--c:${c}"><i></i>${n}</button>`).join("")}</div>
+    <label class="fr" for="thCustom"><span>Other colour</span><input type="color" id="thCustom" value="${cur.toLowerCase()}" style="width:64px;height:44px;padding:2px"></label>
+    <p class="sub" style="margin:0">Now: <b style="color:${cur}">${cur}</b></p></div>`;
+}
+async function setTheme(c) {
+  c = String(c || "").toUpperCase(); if (!okHex(c)) return;
+  if (onWhite(c) < 3) return toast("That colour is too light: white text on it would be hard to read. Choose a darker one.", 4200);
+  await saveSettings({ theme: c }); applyTheme(); toast("App colour saved. The machines change when they next get the settings."); paint();
 }
 // The checker's PIN for the inspection report on the ticket machine. Kept as a salted hash with the ticket settings.
 function ckPinCard() {
@@ -1601,6 +1628,7 @@ document.addEventListener("click", async e => {
     if (D.redit) { openRoute(clone(routeOf(D.redit))); return; }
     if (D.smain != null) { readRoute(); const st = S.office.edit.stops[+D.smain]; if (st) st.m = !st.m; paint(); document.querySelector(`[data-smain="${D.smain}"]`)?.focus(); return; }
     if (D.sdel != null) { readRoute(); const i = +D.sdel, n = S.office.edit.stops.length; S.office.edit.stops.splice(i, 1); remapFares([...Array(n).keys()].map(k => k < i ? k : k > i ? k - 1 : -1)); paint(); return; }
+    if (D.theme) { if (!S.acc?.admin) return; await setTheme(D.theme); return; }
     if (D.bdel) { await S.db.collection("buses").doc(D.bdel).delete(); paint(); return; }
     if (D.cdel) { await S.db.collection("conductors").doc(D.cdel).delete(); paint(); return; }
     if (D.resend) { b.disabled = true; const r = await api("link", { op: "resend", id: D.resend }); toast(sheetSay(r.sheet), 4000); paint(); return; }
@@ -1824,6 +1852,7 @@ document.addEventListener("submit", async e => {
   } catch (er) { toast("Couldn't save: " + (er?.message || er), 4200); }
 });
 document.addEventListener("change", async e => {
+  if (e.target.id === "thCustom") { if (S.acc?.admin) await setTheme(e.target.value); return; }
   const t = e.target;
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
   if (t.id === "tsFrom" || t.id === "tsDir") { S.duty.nextFrom = +$("tsFrom").value; S.duty.nextDir = +$("tsDir").value; paint(); return; }
