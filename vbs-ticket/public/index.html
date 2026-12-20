@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21c">
+<meta name="app-ver" content="2026-12-21d">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -123,7 +123,7 @@ button.lg{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;m
 .ckdots{font-size:26px;letter-spacing:6px;text-align:center;min-height:36px}.ckmsg{text-align:center;color:#b91c1c;min-height:18px;margin:0}
 .ckpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px}.ckpad button{height:54px;font-size:22px;border:1px solid var(--line);border-radius:12px;background:#fff}.ckpad .ckx{font-size:15px}
 table.t.nw th,table.t.nw td{white-space:nowrap}table.t.nw td:last-child:not(.n){white-space:normal;min-width:230px}
-.bar .so.lg2{min-width:44px;padding:0 8px;font-weight:800}
+.bar .so.lg2{padding:0 8px;flex:none}
 .swr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sw{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;font-size:14px;text-align:left}.sw i{width:22px;height:22px;border-radius:6px;background:var(--c);flex:none}.sw[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -608,7 +608,7 @@ function topBar(title, sub, right = "", home = false) {
   // The conductor has no Menu (his settings are a tile on the home screen): elsewhere he gets the Home button.
   const left = home || (S.acc?.conductor && !S._onHome) ? `<button type="button" class="ib" data-v="home" aria-label="Home">${ICON.home}</button>` : S.acc?.conductor ? "" : `<button type="button" class="ib" data-a="menu" aria-label="Menu">${ICON.menu}</button>`;
   // The language switch is on every machine screen (on the home screen it is already in `right`).
-  const lang = !S._onHome && S.view !== "office" && !S.acc?.viewer ? `<button type="button" class="so lg2" data-a="lang" aria-label="${S.ta ? "Show in English" : "Show in Tamil"}">${S.ta ? "EN" : "த"}</button>` : "";
+  const lang = !S._onHome && S.view !== "office" && !S.acc?.viewer ? `<button type="button" class="so lg2" data-a="lang" aria-label="${S.ta ? "Show in English" : "Show in Tamil"}">${S.ta ? "English" : "தமிழ்"}</button>` : ""; // the same words as on the home screen
   S._onHome = false;
   return `<header class="bar">${left}<div class="t"><b>${esc(title)}</b><span>${esc(sub)}</span>${net}</div>${lang}${right}</header>`;
 }
