@@ -20,10 +20,12 @@ export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips"
 export const readScope = a => a.office || a.viewer ? "all" : "own";
 
 // Each ticket is [no, time, from, to, full, half, student, luggage, amount, UPI, void reason, void time].
-function ticketsKept(p, n) {
+// noVoid: the conductor can't void a ticket (only an admin can), so every void stays as it was and new tickets have none.
+function ticketsKept(p, n, noVoid = false) {
   if (!Array.isArray(n)) return false;
   p = Array.isArray(p) ? p : [];
   if (n.length < p.length) return false;
+  if (noVoid && n.some((t, i) => Array.isArray(t) && (t[10] || null) !== ((p[i] || [])[10] || null))) return false;
   return p.every((t, i) => Array.isArray(n[i]) && JSON.stringify(t.slice(0, 10)) === JSON.stringify(n[i].slice(0, 10)) && (!t[10] || (t[10] === n[i][10] && t[11] === n[i][11])));
 }
 // The same record, whatever order its keys are in (the database keeps keys in its own order).
@@ -44,11 +46,11 @@ export function canWrite(a, me, op, coll, id, prev, next) {
     if (a.office) return sameServerFields(prev, next) ? "" : "These fields are set by the server.";
     if (!a.conductor || next?.byAcct !== me.id) return no;
     if (!sameServerFields(prev, next)) return "These fields are set by the server.";
-    if (!prev) return next.status === "open" || next.status === "closed" ? "" : no;
-    // An open trip may only grow: earlier tickets stay as issued, a void is added once. A closed trip is final.
+    if (!prev) return (next.status === "open" || next.status === "closed") && ticketsKept([], next.tk || [], true) ? "" : no;
+    // An open trip may only grow: earlier tickets stay as issued (voids are the admin's). A closed trip is final.
     // A conductor carries on an open trip whoever started it on the machine (an admin, before the PIN was entered).
     if (prev.status === "closed") return same(prev, next) ? "" : "This trip is closed.";
-    return ticketsKept(prev.tk, next.tk) ? "" : "Tickets already issued can't be changed.";
+    return ticketsKept(prev.tk, next.tk, true) ? "" : "Tickets already issued can't be changed, and only an admin can void a ticket.";
   }
   return no; // anything new is not allowed until a rule is added here
 }
