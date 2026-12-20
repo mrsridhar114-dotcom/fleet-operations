@@ -48,6 +48,11 @@ export default async function handler(req, res) {
       if (coll === "ticketTrips") for (const k of SERVER_FIELDS) { if (prev && k in prev) next[k] = prev[k]; else delete next[k]; }
       const why = canWrite(me.access, me, op, coll, id, prev, next);
       if (why) return fail(res, 403, "permission_denied", why);
+      // After the admin started fresh, a trip opened before that (sent late by a machine) is not taken back in.
+      if (coll === "ticketTrips" && !prev && next.openedAt) {
+        const r0 = (await q(`select data->>'resetAt' as at from tk_docs where coll = 'appMeta' and id = 'ticketing' and not deleted`))[0];
+        if (r0?.at && String(next.openedAt) < String(r0.at)) return fail(res, 409, "reset", "The office started fresh after this trip.");
+      }
       const json = JSON.stringify(next);
       if (Buffer.byteLength(json) > MAX_DOC) return fail(res, 400, "invalid_argument", "Record is larger than 256 KB");
       const r = await q(`insert into tk_docs (coll, id, data, ver, deleted) values ($1, $2, $3::jsonb, nextval('tk_ver'), false)
@@ -56,6 +61,16 @@ export default async function handler(req, res) {
       // office can send it again; the phone's save has already succeeded either way.
       if (coll === "ticketTrips" && needsPush(prev, next)) await pushTrip(id).catch(e => console.error("link", e));
       return send(res, 200, { ok: true, ver: Number(r[0].ver) });
+    }
+
+    // Admins: start fresh. Every trip (and its tickets) goes to the recycle bin and is deleted; the machines then clear
+    // their own copies and number tickets from 1 again (they see the new resetAt in the settings).
+    if (op === "resetTickets") {
+      if (!me.access?.admin) return fail(res, 403, "permission_denied", "Only an admin can start fresh.");
+      const rows = await q(`select id, data from tk_docs where coll = 'ticketTrips' and not deleted`);
+      for (const r of rows) await q(`insert into tk_trash (coll, id, data, deleted_by, deleted_by_name) values ('ticketTrips', $1, $2::jsonb, $3, $4)`, [r.id, JSON.stringify(r.data), me.id, me.name || me.email]);
+      await q(`update tk_docs set deleted = true, data = '{}'::jsonb, ver = nextval('tk_ver'), updated_at = now() where coll = 'ticketTrips' and not deleted`);
+      return send(res, 200, { ok: true, trips: rows.length });
     }
 
     // Admins: the recycle bin. Records deleted in the last 30 days, newest first, and putting one back.
