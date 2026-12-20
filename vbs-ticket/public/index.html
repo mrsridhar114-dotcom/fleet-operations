@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20m">
+<meta name="app-ver" content="2026-12-20n">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -29,6 +29,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .bar .t{flex:1}.bar .t b{display:block;font-size:16px;line-height:1.2}.bar .t span{font-size:12.5px;color:#aab3bb}
 .bar .so{border:1px solid #ffffff66;background:none;color:#fff;border-radius:10px;padding:9px 14px;font-weight:650;font-size:14px}
 .bar .so+.so{margin-left:6px}.bar .so.ic{padding:0;width:44px;height:44px;display:grid;place-items:center}
+.bar .so.out{background:var(--red);border-color:var(--red)}
 .fr{display:grid;grid-template-columns:118px minmax(0,1fr);align-items:center;gap:10px;min-height:48px;border-bottom:1px solid var(--soft);padding-bottom:6px}
 .fr>span{color:var(--mut);font-weight:650;font-size:15px}.fr>b{font-size:17px}
 .fr select,.fr input,.fr textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;font-size:16px;background:#fff}.fr textarea{padding:8px 10px}
@@ -568,7 +569,7 @@ function qrCanvas(text) {
 const ICON = {
   menu: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
   eye: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
-  out: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11"/></svg>',
+  out: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1011.4 0"/></svg>',
   home: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"/></svg>'
 };
 const TI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -730,7 +731,7 @@ function drawScreen() {
     : v === "close" ? (S.closeFrom === "issue" ? `<button type="button" class="btn${S.ta ? " ta" : ""}" data-v="issue">‹ ${S.ta ? "பின்செல்" : "Back"}</button>` : `<button type="button" class="btn${S.ta ? " ta" : ""}" data-v="home">‹ ${S.ta ? "முகப்பு" : "Home"}</button>`) : toHome;
   app.innerHTML = topBar(title, sub, amt) + `<main>${err}${back}${body}</main>`;
 }
-const SIGNOUT = () => `<button type="button" class="so ic" data-a="signout" aria-label="Sign out" title="Sign out">${ICON.out}</button>`;
+const SIGNOUT = () => `<button type="button" class="so ic out" data-a="signout" aria-label="Sign out" title="Sign out">${ICON.out}</button>`;
 const onDuty = () => !!(S.duty && S.duty.date === todayISO() && routeOf(S.duty.routeId) && (busOf(S.duty.busId) || !S.M.buses.length));
 // The conductor's home screen: tiles for what can be done now. Start a duty before the duty; Start a trip and Close the
 // day between trips; Ticket and Close the trip while a trip runs. Inspection report and Print report always.
@@ -1669,7 +1670,7 @@ async function boot() {
   if (location.hash === "#office") S.view = "office";
   paint();
   try { await startLinked(); } catch (e) { $("app").innerHTML = `<div class="boot"><div><b>Couldn't reach the office server</b><p class="sub">${esc(e.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; return; }
-  // Trips the server refused before 2026-12-20m (a trip carried on under another login) are sent again, once.
+  // Trips the server refused before 2026-12-20n (a trip carried on under another login) are sent again, once.
   if (!(await kvGet("retried-h", false))) { for (const it of await IDB.all("kv").catch(() => [])) if (it && it.failed && it.coll === "ticketTrips" && it.key) { delete it.failed; await IDB.put("outbox", it); await IDB.del("kv", "failed-" + it.key); } await kvSet("retried-h", true); }
   S.outbox = (await IDB.all("outbox").catch(() => [])).length;
   await loadDay(); S._closed = await closedTrips();
