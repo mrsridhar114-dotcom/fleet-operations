@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21j">
+<meta name="app-ver" content="2026-12-21k">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -615,6 +615,13 @@ function tripLines(x) {
 // Prints only on a printer that is set up. Without one nothing pops up: the ticket or trip is saved and a message says
 // it wasn't printed. Returns "" when it printed, or that message. A printer is connected in Menu › Printer.
 const NO_PRINTER = "Not printed: no printer connected. Set one up in Settings › Printer.";
+// After closing a trip or the day the collection report prints by itself when a printer is set up (Bluetooth or the
+// machine's printer). With no printer set up nothing happens; a set-up printer that doesn't answer is mentioned.
+async function autoPrint(cv) {
+  const how = (await kvGet("printHow", "bt")) || "bt"; if (how !== "bt") return;
+  if (APP ? !(await kvGet("appPrinter", null))?.address : !PR.ch && !(await kvGet("printer", null))) return;
+  const note = await printCanvas(cv, true); if (note && note !== NO_PRINTER) toast(note, 4500);
+}
 async function printCanvas(cv, quiet = false) {
   const how = (await kvGet("printHow", "bt")) || "bt", say = m => { if (!quiet) toast(m, 4200); return m; };
   if (how === "none") return "";
@@ -949,8 +956,8 @@ function collLines() {
     ["", { pair: ["START", `${dmy(d.date)} ${d.startedAt ? hm(new Date(d.startedAt)) : ""}`], size: 17 }],
     ["", { pair: ["END", lastAt ? `${dmy(lastAt.slice(0, 10))} ${hm(new Date(lastAt))}` : "-"], size: 17 }],
     [`TICKET FROM ${no(K[0])} TO ${no(K.at(-1))}`, { size: 19, bold: true }], ["", { rule: true }],
-    ["", { cols: [["TRIP"], ["ROUTE"], ["TKTS", { align: "right" }], ["AMOUNT", { align: "right" }]], size: 16, bold: true, w: [0.14, 0.42, 0.16, 0.28] }],
-    ...T.map(t => ["", { cols: [[String(t.trip)], [rt(t)], [String(t.tickets), { align: "right" }], [money(t.amt), { align: "right" }]], size: 18, w: [0.14, 0.42, 0.16, 0.28] }])];
+    ["", { cols: [["TRIP"], ["ROUTE"], ["PAX", { align: "right" }], ["TKTS", { align: "right" }], ["AMOUNT", { align: "right" }]], size: 16, bold: true, w: [0.12, 0.36, 0.13, 0.15, 0.24] }],
+    ...T.map(t => ["", { cols: [[String(t.trip)], [rt(t)], [String(t.pax || 0), { align: "right" }], [String(t.tickets), { align: "right" }], [money(t.amt), { align: "right" }]], size: 18, w: [0.12, 0.36, 0.13, 0.15, 0.24], wrap: 1 }])]; // a long route name wraps
   if (!T.length) L.push(["No trip closed yet", { size: 18, align: "center" }]);
   L.push(["", { rule: true }], ["", { cols: [["CATEGORY"], ["NO", { align: "right" }], ["AMOUNT", { align: "right" }]], size: 16, bold: true, w: [0.44, 0.2, 0.36] }]);
   for (const [c, l, f] of [["full", "FULL", "fare"], ["half", "HALF", "half"], ["stu", "STUDENT", "stuFare"], ["lug", "LUGGAGE", "lugRate"]])
@@ -1067,6 +1074,8 @@ function sheetSay(st, onServer = true) {
   return st === "filled" ? "In the Fleet Operations trip sheet" : st === "sheet already sent" ? "Not added: today's trip sheet was already sent" : st === "trip after 5" ? "Not added: the trip sheet has 5 trips" : st === "moved" ? "Moved from Fleet Operations" : st.replace(/^not sent: /, "Not sent yet: ");
 }
 function dayHtml() {
+  if (S.acc?.conductor) return `<div class="pv coll"><img src="${draw(collLines()).toDataURL()}" alt="Collection report"></div>
+    <button type="button" class="big" style="width:100%;flex:none;margin-top:10px" data-a="endduty">${S.ta ? "டியூட்டி முடி" : "Close the day"}</button>`;
   const key = tripsKey(todayISO(), S.duty.busId), list = S._closed || [], cur = tripTot(S.trip), all = tripTot(S.day);
   const sent = t => { if (S.acc?.conductor) return ""; const sv = (S.M.trips || []).find(x => x.id === t.id), st = sv?.sheet; return `<br><small class="${/^not sent/.test(st || "") ? "warnt" : "sub"}">${esc(sheetSay(st, !!sv))}</small>`; };
   const rows = list.map(t => `<tr><td>Trip ${t.trip}${sent(t)}</td><td class="n">${t.tickets}</td><td class="n">${t.pax}</td><td class="n">${rs(t.cash)}</td><td class="n">${rs(t.upi)}</td><td class="n"><b>${rs(t.amt)}</b></td></tr>`).join("") +
@@ -1790,7 +1799,9 @@ document.addEventListener("click", async e => {
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
     else if (a === "closetrip") { b.disabled = true; const n = S.duty.trip; await closeTrip(); S._closed = await closedTrips(); paint();
-      if (S.acc?.conductor) { const amt = ((S._closed || []).find(t => t.trip === n)?.amt) || 0; offerSend(officeShare("trip", n), S.ta ? `டிரிப் ${n} முடிந்தது · ${rs(amt)}` : `Trip ${n} closed · ${rs(amt)}`, `after closing trip ${n}`); } }
+      if (S.acc?.conductor) { const amt = ((S._closed || []).find(t => t.trip === n)?.amt) || 0; autoPrint(draw(collLines())); offerSend(officeShare("trip", n), S.ta ? `டிரிப் ${n} முடிந்தது · ${rs(amt)}` : `Trip ${n} closed · ${rs(amt)}`, `after closing trip ${n}`); } }
+    else if (a === "endduty" && S.acc?.conductor) { b.disabled = true; const cv = (S._closed || []).length ? draw(collLines()) : null, x = cv ? officeShare("day") : null; S._lastEnded = { ...S.duty, idle: true };
+      await endDuty(); if (cv) { autoPrint(cv); offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed", "after closing the day"); } else toast(S.ta ? "டியூட்டி முடிந்தது" : "Day closed"); }
     else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); const x = S.acc?.conductor && (S._closed || []).length ? officeShare("day") : null; S._lastEnded = { ...S.duty, idle: true }; await endDuty(); if (x) offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed", "after closing the day"); }; }); }
     else if (a === "sendcoll") { ckLog("Send to office", "from Print report", "send"); sendOffice(officeShare("now")); }
     else if (a === "printcoll") { const note = await printCanvas(draw(collLines()), true); if (note) toast(note, 4000); }
