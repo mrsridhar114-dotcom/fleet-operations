@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-20x">
+<meta name="app-ver" content="2026-12-20y">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -122,6 +122,7 @@ button.lg{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;m
 .itab{width:100%;border-collapse:collapse;font-size:14px}.itab th,.itab td{padding:5px 4px;text-align:right;border-bottom:1px solid var(--line)}.itab th:first-child,.itab td:first-child{text-align:left}.itab th{color:var(--mut);font-weight:600}.itab tr.now td{background:#e0ecff;font-weight:700}
 .ckdots{font-size:26px;letter-spacing:6px;text-align:center;min-height:36px}.ckmsg{text-align:center;color:#b91c1c;min-height:18px;margin:0}
 .ckpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px}.ckpad button{height:54px;font-size:22px;border:1px solid var(--line);border-radius:12px;background:#fff}.ckpad .ckx{font-size:15px}
+table.t.nw th,table.t.nw td{white-space:nowrap}table.t.nw td:last-child:not(.n){white-space:normal;min-width:230px}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .kv span{font-size:12.5px;color:var(--mut);display:block}.kv b{font-size:19px}
@@ -299,6 +300,7 @@ async function startLinked() {
   sub("conductors", L => { S.M.conductors = L.filter(c => c.status !== "Inactive").map(c => ({ id: c.id, name: c.name || "", phone: c.phone || "" })).sort((a, b) => a.name.localeCompare(b.name)); });
   sub("ticketRoutes", L => { S.M.routes = L.filter(r => r.stops?.length >= 2).sort((a, b) => String(a.name).localeCompare(String(b.name))); });
   sub("appUsers", L => { S.M.users = L.filter(u => !u.shared); const rec = L.find(u => u.accountId === S.me.id); S.myRec = rec || null; S.acc = accessOf(rec); });
+  sub("inspLog", L => { S.M.inspLog = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
   sub("ticketTrips", L => { S.M.trips = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
   S.db.collection("appMeta").doc("ticketing").onSnapshot(d => { S.M.settings = d.exists ? d.data() : {}; paint(); }, () => {});
   setInterval(flush, 15000); window.addEventListener("online", () => { S.online = true; flush(); paint(); }); window.addEventListener("offline", () => { S.online = false; paint(); });
@@ -502,9 +504,16 @@ function draw(lines) {
     // cols: [[text, {align, bold, ta, size}], …] side by side, widths in o.w (fractions); each shrinks to fit its column
     if (o.cols) { const w = o.w || o.cols.map(() => 1 / o.cols.length); let x = P, top = 0;
       const C = o.cols.map(([tx, co = {}], i) => { const cw = (W - 2 * P) * w[i], f = { ...o, ...co, size: co.size || sz }; g.font = font(f);
+        // the column named in o.wrap wraps onto more lines instead of shrinking
+        if (i === o.wrap) { const ls = []; let cur = ""; for (const wd of String(tx).split(" ")) { const tryS = cur ? cur + " " + wd : wd; if (g.measureText(tryS).width > cw - 6 && cur) { ls.push(cur); cur = wd; } else cur = tryS; } ls.push(cur);
+          const c = { t: "", lines: ls, lh: Math.round(f.size * 1.22), x, cw, o: f }; x += cw; top = Math.max(top, ls.length * c.lh); return c; }
         while (g.measureText(String(tx)).width > cw - 2 && f.size > 11) { f.size -= 1; g.font = font(f); } const c = { t: String(tx), x, cw, o: f }; x += cw; top = Math.max(top, Math.round(f.size * 1.22)); return c; });
       ops.push({ cols: C, y: h }); h += top; continue; }
     if (o.pair) { ops.push({ pair: o.pair, y: h, o: { ...o, size: sz } }); h += lh; continue; }
+    // kv: [label, value] — the value on the right, the label wrapping in the space left of it, all at one size
+    if (o.kv) { const f = { ...o, size: sz }; g.font = font(f); const vw = g.measureText(String(o.kv[1])).width, room = W - 2 * P - vw - 12, rows = []; let cur = "";
+      for (const w of String(o.kv[0]).split(" ")) { const tryS = cur ? cur + " " + w : w; if (g.measureText(tryS).width > room && cur) { rows.push(cur); cur = w; } else cur = tryS; }
+      rows.push(cur); rows.forEach((r, i) => { ops.push({ pair: [r, i === 0 ? String(o.kv[1]) : ""], y: h, o: f }); h += lh; }); if (o.gap) h += o.gap; continue; }
     g.font = font({ ...o, size: sz }); const words = String(t).split(" "), rows = []; let cur = "";
     for (const w of words) { const tryS = cur ? cur + " " + w : w; if (g.measureText(tryS).width > W - 2 * P && cur) { rows.push(cur); cur = w; } else cur = tryS; }
     rows.push(cur); rows.forEach(r => { ops.push({ t: r, y: h, o: { ...o, size: sz } }); h += lh; }); if (o.gap) h += o.gap;
@@ -512,7 +521,7 @@ function draw(lines) {
   cv.width = W; cv.height = h + P; g.fillStyle = "#fff"; g.fillRect(0, 0, W, cv.height); g.fillStyle = "#000"; g.textBaseline = "top";
   for (const x of ops) {
     if (x.rule) { g.fillRect(P, x.y, W - 2 * P, 2); continue; }
-    if (x.cols) { for (const c of x.cols) { g.font = font(c.o); const a = c.o.align || "left"; g.textAlign = a; g.fillText(c.t, a === "center" ? c.x + c.cw / 2 : a === "right" ? c.x + c.cw : c.x, x.y); } continue; }
+    if (x.cols) { for (const c of x.cols) { g.font = font(c.o); const a = c.o.align || "left"; g.textAlign = a; if (c.lines) { c.lines.forEach((l, k) => g.fillText(l, c.x, x.y + k * c.lh)); continue; } g.fillText(c.t, a === "center" ? c.x + c.cw / 2 : a === "right" ? c.x + c.cw : c.x, x.y); } continue; }
     g.font = font(x.o);
     if (x.pair) { g.textAlign = "left"; g.fillText(x.pair[0], P, x.y); g.textAlign = "right"; g.fillText(x.pair[1], W - P, x.y); continue; }
     g.textAlign = x.o.align || "left"; g.fillText(x.t, x.o.align === "center" ? W / 2 : x.o.align === "right" ? W - P : P, x.y);
@@ -726,7 +735,7 @@ function drawScreen() {
   // Each state of the duty has its own screens; any other goes to the home screen.
   let v = (run ? ["issue", "list", ...(canClose() ? ["close"] : []), "insp", "checker", "report"] : ["start", "day", "report"]).includes(S.view) ? S.view : "home";
   // The inspection screens need the checker PIN; leaving them locks them again.
-  if (v !== "insp" && v !== "checker") { S._ckOk = false; S._ckFar = []; S._ckRes = null; }
+  if (v !== "insp" && v !== "checker") { if (S._ckOk) ckLog("Closed the inspection report", S._ckAt ? `open ${Math.max(1, Math.round((Date.now() - S._ckAt) / 60000))} min` : ""); S._ckOk = false; S._ckFar = []; S._ckRes = null; S._ckN = 0; }
   else if (S.acc?.conductor && !S._ckOk) v = "home";
   if (v === "home") return app.innerHTML = homeHtml();
   const sub = b?.plate || "";
@@ -791,23 +800,23 @@ function ticketCheck(no) {
   return { cls: "ok", txt: what + L(" · valid", " · சரியானது") };
 }
 // The inspection slip: a short summary of the inspection screen, in Tamil when the machine is set to Tamil.
+// The inspection slip: a short summary of the inspection screen, in Tamil when the machine is set to Tamil. One size for
+// the body (labels wrap rather than shrink), the stage table in one size, and "travelled too far" only after a ticket check.
 function inspPrintLines() {
   const d = S.duty, r = routeOf(d.routeId), x = tripTot(S.trip), D = inspData(), far = S._ckFar || [], ta = !!S.ta, L = (en, t) => ta ? t : en, now = new Date();
-  const kv = (a, b, o = {}) => ["", { cols: [[a], [String(b), { align: "right" }]], size: 18, ta, w: [0.82, 0.18], ...o }], W4 = [0.43, 0.19, 0.19, 0.19];
-  const out = [[L("INSPECTION REPORT", "பரிசோதனை அறிக்கை"), { size: 22, bold: true, align: "center", ta }],
-    ["", { cols: [[L("PRINTED ON", "அச்சிட்ட நேரம்")], [`${dmy(todayISO())} ${hm(now)}`, { align: "right" }]], size: 17, ta, w: [0.45, 0.55] }],
-    ["", { cols: [[L("ROUTE", "வழித்தடம்")], [r.name, { align: "right" }]], size: 17, ta, w: [0.35, 0.65] }],
-    kv(L("TRIP", "டிரிப்"), d.trip, { size: 17 }),
-    ["", { cols: [[L("STAGE", "ஸ்டேஜ்")], [`${D.P + 1} · ${stopName(r, d.at)}`, { align: "right" }]], size: 17, ta, w: [0.3, 0.7] }], ["", { rule: true }],
-    kv(L("PASSENGERS IN BUS NOW", "தற்போது பேருந்தில் உள்ள பயணிகள்"), D.n, { size: 20, bold: true }),
-    kv(L("TRIP AMOUNT SO FAR", "இதுவரை டிரிப் தொகை"), "Rs. " + Math.round(x.cash + x.upi), { size: 20, bold: true, w: [0.62, 0.38] }), ["", { rule: true }],
+  const kv = (a, b, o = {}) => ["", { kv: [a, String(b)], size: 19, ta, ...o }], W4 = [0.49, 0.17, 0.17, 0.17], rule = ["", { rule: true }];
+  const out = [[L("INSPECTION REPORT", "பரிசோதனை அறிக்கை"), { size: 24, bold: true, align: "center", ta, gap: 2 }], rule,
+    kv(L("PRINTED ON", "அச்சிட்ட நேரம்"), `${dmy(todayISO())} ${hm(now)}`), kv(L("ROUTE", "வழித்தடம்"), r.name), kv(L("TRIP", "டிரிப்"), d.trip),
+    kv(L("STAGE", "ஸ்டேஜ்"), `${D.P + 1} · ${stopName(r, d.at)}`), rule,
+    kv(L("PASSENGERS IN BUS NOW", "தற்போது பேருந்தில் உள்ள பயணிகள்"), D.n, { size: 21, bold: true }),
+    kv(L("TRIP AMOUNT SO FAR", "இதுவரை டிரிப் தொகை"), "Rs. " + Math.round(x.cash + x.upi), { size: 21, bold: true }), rule,
     kv(L("Tickets Issued", "வழங்கிய டிக்கெட்டுகள்"), x.n), kv(L("Total Passengers ticketed", "டிக்கெட் பெற்ற மொத்த பயணிகள்"), x.pax),
-    [x.n ? L(`TICKET FROM ${D.first} TO ${D.last}`, `டிக்கெட் ${D.first} முதல் ${D.last} வரை`) : L("NO TICKETS YET", "டிக்கெட் இல்லை"), { size: 18, bold: true, ta }], ["", { rule: true }],
-    ["", { cols: [[L("STAGE", "ஸ்டேஜ்")], [L("ON", "ஏறியவர்"), { align: "right" }], [L("DOWN", "இறங்கியவர்"), { align: "right" }], [L("IN BUS", "பேருந்தில்"), { align: "right" }]], size: 14, bold: true, ta, w: W4 }],
-    ...D.stages.map(g => ["", { cols: [[`${D.o.indexOf(g.i) + 1} ${stopName(r, g.i)}`], [String(g.on), { align: "right" }], [String(g.off), { align: "right" }], [String(g.on - g.off), { align: "right" }]], size: 17, ta, bold: g.i === d.at, w: W4 }]), ["", { rule: true }],
-    D.next == null ? kv(L("Last stage", "கடைசி ஸ்டேஜ்"), "") : kv(L(`Passengers to get down at ${stopName(r, D.next)}`, `${stopName(r, D.next)} ஸ்டேஜில் இறங்குபவர்`), D.nextOff),
-    kv(L("TRAVELLED TOO FAR", "இறங்கும் இடத்தைத் தாண்டியவர்"), far.length, { bold: true })];
-  if (far.length) out.push(["T No " + far.join(", "), { size: 17 }]);
+    [x.n ? L(`TICKET FROM ${D.first} TO ${D.last}`, `டிக்கெட் ${D.first} முதல் ${D.last} வரை`) : L("NO TICKETS YET", "டிக்கெட் இல்லை"), { size: 19, bold: true, ta }], rule,
+    ["", { cols: [[L("STAGE", "ஸ்டேஜ்")], [L("ON", "ஏறல்"), { align: "right" }], [L("DOWN", "இறங்கல்"), { align: "right" }], [L("IN BUS", "உள்ளே"), { align: "right" }]], size: 16, bold: true, ta, w: W4 }],
+    ...D.stages.map(g => ["", { cols: [[`${D.o.indexOf(g.i) + 1} ${stopName(r, g.i)}`], [String(g.on), { align: "right" }], [String(g.off), { align: "right" }], [String(g.on - g.off), { align: "right" }]], size: 18, ta, bold: g.i === d.at, w: W4, wrap: 0 }]), rule,
+    D.next == null ? kv(L("Last stage", "கடைசி ஸ்டேஜ்"), "") : kv(L(`Passengers to get down at ${stopName(r, D.next)}`, `${stopName(r, D.next)} ஸ்டேஜில் இறங்குபவர்`), D.nextOff)];
+  // Only when the checker checked tickets on this visit.
+  if (S._ckN) { out.push(kv(L("TRAVELLED TOO FAR", "இறங்கும் இடத்தைத் தாண்டியவர்"), far.length, { bold: true })); if (far.length) out.push(["T No " + far.join(", "), { size: 19 }]); }
   return out;
 }
 function inspHtml() {
@@ -1079,7 +1088,8 @@ function viewerDay() {
    The reports of the old ticket machines, worked out from the trips of one day (closed and running), for the office and
    the viewer: Trip details, Day report, Fare-wise, Ticket summary (stage-wise), Ticket list (invoice details) and Luggage.
    Duty is the old "schedule" (SCH): a bus's first duty of the day is duty 1. Voided tickets are left out of the counts. */
-const REPORTS = [["live", "Machine live"], ["trips", "Trip details"], ["day", "Day report"], ["fare", "Fare-wise report"], ["stage", "Ticket summary (stage-wise)"], ["list", "Ticket list (invoice details)"], ["lug", "Luggage details"]];
+const REPORTS = [["live", "Machine live"], ["trips", "Trip details"], ["day", "Day report"], ["fare", "Fare-wise report"], ["stage", "Ticket summary (stage-wise)"], ["list", "Ticket list (invoice details)"], ["lug", "Luggage details"], ["insp", "Inspection access log"]];
+const repKinds = () => REPORTS.filter(r => r[0] !== "insp" || S.acc?.admin); // the inspection log is for admins only
 const repState = () => S.rep ||= { kind: "live", date: todayISO(), bus: "", dn: "", trip: "", duty: "" };
 // The duties of a day (bus and duty number), each with the time its first trip started: the Day report's "Duty time".
 function repDuties(date, bus) {
@@ -1103,6 +1113,7 @@ function repData() {
   const R = repState(), T = repTrips(), live = t => t.status === "closed" ? "" : " (running)", ok = L => L.filter(k => !k.void);
   const sum = (L, f) => L.reduce((a, k) => a + f(k), 0), lugRate = t => lugOf(routeOf(t.routeId) || {});
   if (R.kind === "live") return liveData(T, ok, sum);
+  if (R.kind === "insp") return inspLogData(R);
   if (R.kind === "trips") return [{ cols: ["Bus", "Route", "Duty", "Trip", "U/D", "First ticket", "Last ticket", "Tickets", "Amount"], num: [2, 3, 5, 6, 7, 8],
     rows: T.map(t => [t.busPlate, (routeOf(t.routeId)?.name || t.routeName) + live(t), t.dn || 1, t.trip, t.dir === -1 ? "D" : "U", tkNo({ no: t.firstNo }), tkNo({ no: t.lastNo }), t.tickets, t.amt]),
     foot: ["Total", "", "", "", "", "", "", sum(T, t => t.tickets || 0), sum(T, t => t.amt || 0)] }];
@@ -1125,6 +1136,19 @@ function repData() {
     rows: L.map(k => [tkNo(k), k.time, k.fromS, k.toS, k.void ? "void" : k.amt, k.cnt.full, k.cnt.half, k.cnt.lug, k.cnt.stu]), foot: ["Total", "", "", "", sum(G, k => k.amt), sum(G, k => k.cnt.full), sum(G, k => k.cnt.half), sum(G, k => k.cnt.lug), sum(G, k => k.cnt.stu)] }];
   const U = G.filter(k => k.cnt.lug > 0);
   return [{ cols: ["Ticket no", "Duty", "Trip", "Time", "From", "To", "Luggage", "Luggage ₹"], num: [1, 2, 6, 7], rows: U.map(k => [tkNo(k), k.dn || 1, k.trip, k.time, k.fromS, k.toS, k.cnt.lug, k.lugAmt]), foot: ["Total", "", "", "", "", "", sum(U, k => k.cnt.lug), sum(U, k => k.lugAmt)] }];
+}
+// Inspection access log: per bus and duty, how often the report was tapped, wrong PINs, lock-outs, openings, ticket checks
+// and prints; then every entry in time order, wrong PINs and lock-outs marked.
+function inspLogData(R) {
+  const E = (S.M.inspLog || []).filter(e => e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const is = (e, w) => e.action.startsWith(w), by = new Map();
+  for (const e of E) { const k = (e.busPlate || "No duty") + "|" + (e.dn || 1); if (!by.has(k)) by.set(k, { plate: e.busPlate || "No duty", dn: e.dn || 1, L: [] }); by.get(k).L.push(e); }
+  const n = (L, w) => L.filter(e => is(e, w)).length, cnt = L => [n(L, "Tapped"), n(L, "Wrong PIN"), L.filter(e => /locked/i.test(e.action + e.detail)).length, n(L, "Cancelled"), n(L, "Correct PIN"), n(L, "Checked"), n(L, "Printed")];
+  const G = [...by.values()], tot = cnt(E);
+  return [{ title: "Summary", nw: true, cols: ["Bus", "Duty", "Taps", "Wrong PIN", "Locked", "Cancelled", "Opened", "Tickets checked", "Prints"], num: [1, 2, 3, 4, 5, 6, 7, 8],
+      rows: G.map(g => [g.plate, g.dn, ...cnt(g.L)]), hl: G.map((g, i) => cnt(g.L)[1] ? i : -1).filter(i => i >= 0), foot: ["Total", "", ...tot] },
+    { title: "Every action", nw: true, cols: ["Time", "Bus", "Duty", "Trip", "Stage", "Action", "Detail"], num: [2, 3],
+      rows: E.map(e => [e.time, e.busPlate || "-", e.dn || 1, e.trip || "-", e.stage || "-", e.action, e.detail]), hl: E.map((e, i) => /Wrong|locked/i.test(e.action + e.detail) ? i : -1).filter(i => i >= 0), foot: [] }];
 }
 const dutyLabel = g => !g ? "" : `${g.at ? hm(new Date(g.at)) : "--:--"} · Duty ${g.dn}${S.rep?.bus ? "" : " · " + g.plate}`;
 // Machine live: the day's trips with their collection; then, for the trip running now, the passengers on the bus at the
@@ -1151,19 +1175,19 @@ function liveData(T, ok, sum) {
 function repHead() {
   const R = repState(), bus = R.bus ? (S.M.buses.find(b => b.id === R.bus)?.plate || (S.M.trips || []).find(t => t.busId === R.bus)?.busPlate || "") : "All buses";
   if (R.kind === "live") { const b = liveBus(); return [dmy(todayISO()), S.M.buses.find(x => x.id === b)?.plate || (S.M.trips || []).find(t => t.busId === b)?.busPlate || "No bus out today", "refreshes by itself"].join(" · "); }
-  return [dmy(R.date), bus, ...(["trips", "day"].includes(R.kind) ? [] : [R.dn ? "Duty " + R.dn : "All duties", R.trip ? "Trip " + R.trip : "All trips"]), ...(R.kind === "day" && R.duty ? [dutyLabel(repDuties(R.date, R.bus).find(g => g.k === R.duty))] : [])].join(" · ");
+  return [dmy(R.date), bus, ...(["trips", "day", "insp"].includes(R.kind) ? [] : [R.dn ? "Duty " + R.dn : "All duties", R.trip ? "Trip " + R.trip : "All trips"]), ...(R.kind === "day" && R.duty ? [dutyLabel(repDuties(R.date, R.bus).find(g => g.k === R.duty))] : [])].join(" · ");
 }
 function reportsHtml() {
-  const R = repState(), live = R.kind === "live", day = (S.M.trips || []).filter(t => t.date === (live ? todayISO() : R.date)), byTrip = !["trips", "day", "live"].includes(R.kind);
+  const R = repState(), live = R.kind === "live", day = (S.M.trips || []).filter(t => t.date === (live ? todayISO() : R.date)), byTrip = !["trips", "day", "live", "insp"].includes(R.kind);
   const buses = [...new Map([...S.M.buses.map(b => [b.id, b.plate]), ...day.map(t => [t.busId, t.busPlate])]).entries()];
   const inBus = day.filter(t => !R.bus || t.busId === R.bus), dns = [...new Set(inBus.map(t => t.dn || 1))].sort((a, b) => a - b), trips = [...new Set(inBus.filter(t => !R.dn || String(t.dn || 1) === R.dn).map(t => t.trip))].sort((a, b) => a - b);
   const sel = (id, lab, v, opts) => `<label class="fr" for="${id}"><span>${lab}</span><select id="${id}"><option value="">All</option>${opts.map(([k, l]) => `<option value="${esc(k)}"${String(k) === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   const D = repData(), cell = (v, n) => `<td${n ? ' class="n"' : ""}>${esc(String(v ?? ""))}</td>`;
-  const tables = D.map(t => t.note ? `<h3 style="margin:12px 0 6px">${esc(t.title)}</h3><p class="sub">${esc(t.note)}</p>` : `${t.title ? `<h3 style="margin:12px 0 6px">${esc(t.title)}</h3>` : ""}<div class="scroll"><table class="t"><thead><tr>${t.cols.map((c, i) => `<th${t.num.includes(i) ? ' class="n"' : ""}>${esc(c)}</th>`).join("")}</tr></thead><tbody>
+  const tables = D.map(t => t.note ? `<h3 style="margin:12px 0 6px">${esc(t.title)}</h3><p class="sub">${esc(t.note)}</p>` : `${t.title ? `<h3 style="margin:12px 0 6px">${esc(t.title)}</h3>` : ""}<div class="scroll"><table class="t${t.nw ? " nw" : ""}"><thead><tr>${t.cols.map((c, i) => `<th${t.num.includes(i) ? ' class="n"' : ""}>${esc(c)}</th>`).join("")}</tr></thead><tbody>
     ${t.rows.map((r, j) => `<tr${t.hl?.includes(j) ? ' class="hl"' : ""}>${r.map((v, i) => cell(v, t.num.includes(i))).join("")}</tr>`).join("") || `<tr><td colspan="${t.cols.length}" class="sub">Nothing on this day for these choices.</td></tr>`}</tbody>
     ${t.rows.length && t.foot.length ? `<tfoot><tr>${t.foot.map((v, i) => `<td${t.num.includes(i) ? ' class="n"' : ""}><b>${esc(String(v ?? ""))}</b></td>`).join("")}</tr></tfoot>` : ""}</table></div>`).join("");
   return `<div class="card" style="display:flex;flex-direction:column;gap:8px">
-    <label class="fr" for="rpKind"><span>Report</span><select id="rpKind">${REPORTS.map(([k, l]) => `<option value="${k}"${k === R.kind ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="fr" for="rpKind"><span>Report</span><select id="rpKind">${repKinds().map(([k, l]) => `<option value="${k}"${k === R.kind ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     ${live ? `<div class="fr"><span>Date</span><b>${dmy(todayISO())} · today</b></div>` : `<label class="fr" for="rpDate"><span>Date</span><input type="date" id="rpDate" value="${esc(R.date)}" max="${todayISO()}" min="${shiftDay(todayISO(), -62)}"></label>`}
     ${live ? `<label class="fr" for="rpBus"><span>Bus</span><select id="rpBus">${buses.map(([k, l]) => `<option value="${esc(k)}"${k === liveBus() ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : sel("rpBus", "Bus", R.bus, buses)}
     ${byTrip ? sel("rpDn", "Duty", R.dn, dns.map(n => [n, "Duty " + n])) + sel("rpTrip", "Trip", R.trip, trips.map(n => [n, "Trip " + n])) : ""}
@@ -1277,8 +1301,8 @@ function pinCard() {
 function ckPinCard() {
   const set = !!S.M.settings?.checkerPin?.h;
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Checker PIN</h3>
-    <p class="sub">The checker enters this PIN on the ticket machine to open the inspection report during a trip. It is different from the conductor PIN; don't give it to conductors. ${set ? "Set." : "<b>Not set yet:</b> the inspection report can't be opened until you set it."} Use 4 to 6 digits; 6 is safer.</p>
-    <div class="row"><input id="newCkPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New checker PIN" aria-label="New checker PIN"><button type="button" class="btn dark" data-a="ckpinset">${set ? "Change PIN" : "Set PIN"}</button></div></div>`;
+    <p class="sub">The checker enters this PIN on the ticket machine to open the inspection report during a trip. It is different from the conductor PIN; don't give it to conductors. ${set ? "Set." : "<b>Not set yet:</b> the inspection report can't be opened until you set it."} The PIN is 2 digits.</p>
+    <div class="row"><input id="newCkPin" type="password" inputmode="numeric" maxlength="2" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 2-digit checker PIN" aria-label="New checker PIN"><button type="button" class="btn dark" data-a="ckpinset">${set ? "Change PIN" : "Set PIN"}</button></div></div>`;
 }
 // Admins: their own logins for VBS Ticket (user ID and password), separate from Fleet Operations.
 function usersCard() {
@@ -1315,9 +1339,21 @@ async function pinHash(pin, salt, it) {
 }
 const ckLock = () => { try { return JSON.parse(localStorage.getItem("vt-ckf") || "{}"); } catch { return {}; } };
 const ckLockSet = x => { try { localStorage.setItem("vt-ckf", JSON.stringify(x)); } catch {} };
+// The inspection log: every tap on Inspection report, each PIN try (never the digits), opening, ticket checks, prints
+// and closing, with the bus, duty, trip and stage. It goes to the office like the trips (and waits while there's no
+// signal); only an admin can read it (Office › Reports › Inspection access log).
+function ckLog(action, detail = "") {
+  try {
+    const d = onDuty() ? S.duty : null, r = d && routeOf(d.routeId), now = new Date(), id = `${S.machine?.id || "m"}_${now.getTime()}_${uid()}`;
+    const e = { id, date: todayISO(), time: hm(now), at: now.toISOString(), action, detail: String(detail || "").slice(0, 200), machine: S.machine?.id || "", byAcct: S.me?.id || "", byName: who(),
+      busId: d?.busId || "", busPlate: (d && busOf(d.busId)?.plate) || "", dn: d?.dn || 1, trip: d && !d.idle ? d.trip : 0, stage: d && !d.idle && r ? r.stops[d.at]?.n || "" : "", conductorName: d?.conductorName || "" };
+    queue({ key: "ck:" + id, op: "set", coll: "inspLog", id, data: e }, true).catch(() => {});
+  } catch {}
+}
 function checkerPin() {
   const L = (en, ta) => S.ta ? ta : en, P = S.M.settings?.checkerPin;
-  if (!P?.h) return toast(L("The admin hasn't set the checker PIN yet.", "நிர்வாகி இன்னும் பரிசோதகர் PIN அமைக்கவில்லை."));
+  ckLog("Tapped Inspection report");
+  if (!P?.h) return ckLog("PIN not set yet"), toast(L("The admin hasn't set the checker PIN yet.", "நிர்வாகி இன்னும் பரிசோதகர் PIN அமைக்கவில்லை."));
   let pin = "";
   dialog(`<h2>${L("Checker PIN", "பரிசோதகர் PIN")}</h2><p class="sub">${L("For the checker only", "பரிசோதகருக்கு மட்டும்")}</p>
     <div class="ckdots" aria-live="polite"></div><p class="sub ckmsg" aria-live="polite"></p>
@@ -1326,18 +1362,18 @@ function checkerPin() {
     const dots = d.querySelector(".ckdots"), msg = d.querySelector(".ckmsg");
     const show = () => dots.textContent = pin ? "●".repeat(pin.length) : "–";
     show();
-    d.querySelector("[data-x]").onclick = close;
-    d.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; pin = k === "del" ? pin.slice(0, -1) : (pin + k).slice(0, 6); msg.textContent = ""; show(); });
+    d.querySelector("[data-x]").onclick = () => { ckLog("Cancelled the PIN", pin ? `${pin.length} digit${pin.length === 1 ? "" : "s"} typed` : "nothing typed"); close(); };
+    d.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; pin = k === "del" ? pin.slice(0, -1) : (pin + k).slice(0, 2); msg.textContent = ""; show(); });
     d.querySelector("[data-ok]").onclick = async () => {
       const lk = ckLock(), now = Date.now();
-      if (lk.until > now) { msg.textContent = L(`Too many wrong PINs. Try again in ${Math.ceil((lk.until - now) / 60000)} min.`, `பல முறை தவறான PIN. ${Math.ceil((lk.until - now) / 60000)} நிமிடம் கழித்து முயற்சிக்கவும்.`); return; }
-      if (pin.length < 4) { msg.textContent = L("Enter the PIN.", "PIN உள்ளிடவும்."); return; }
+      if (lk.until > now) { ckLog("Tried while locked"); msg.textContent = L(`Too many wrong PINs. Try again in ${Math.ceil((lk.until - now) / 60000)} min.`, `பல முறை தவறான PIN. ${Math.ceil((lk.until - now) / 60000)} நிமிடம் கழித்து முயற்சிக்கவும்.`); return; }
+      if (pin.length < 2) { msg.textContent = L("Enter the 2-digit PIN.", "2 இலக்க PIN உள்ளிடவும்."); return; }
       let ok = false; try { ok = (await pinHash(pin, P.s, P.it)) === P.h; } catch { ok = false; }
       if (!ok) {
-        const n = (lk.n || 0) + 1; ckLockSet(n >= 5 ? { n: 0, until: now + 15 * 60000 } : { n });
+        const n = (lk.n || 0) + 1; ckLockSet(n >= 5 ? { n: 0, until: now + 15 * 60000 } : { n }); ckLog("Wrong PIN", n >= 5 ? "5th wrong try · locked for 15 minutes" : `try ${n} of 5`);
         pin = ""; show(); msg.textContent = n >= 5 ? L("Too many wrong PINs. Locked for 15 minutes.", "பல முறை தவறான PIN. 15 நிமிடம் பூட்டப்பட்டது.") : L(`Wrong PIN. ${5 - n} ${5 - n === 1 ? "try" : "tries"} left.`, `தவறான PIN. இன்னும் ${5 - n} முறை.`); return;
       }
-      ckLockSet({}); close(); S._ckOk = true; S._ckFar = []; S._ckRes = null; S.view = "insp"; paint();
+      ckLockSet({}); close(); ckLog("Correct PIN · opened"); S._ckOk = true; S._ckAt = Date.now(); S._ckFar = []; S._ckRes = null; S._ckN = 0; S.view = "insp"; paint();
     };
   });
 }
@@ -1588,11 +1624,11 @@ document.addEventListener("click", async e => {
     else if (a === "clr") { S.cnt = { full: 0, half: 0, stu: 0, lug: 0 }; S.to = null; S.pay = "Cash"; paint(); } // clears the stage chosen too
     else if (a === "issue") { if (S.pay === "UPI") upiDialog(); else { b.disabled = true; await issue(); } }
     else if (a === "printcur" && !S.acc?.conductor) { const note = await printCanvas(draw(tripLines(tripDoc("open"))), true); if (note) toast(note, 4000); }
-    else if (a === "inspprint") { if (!S._ckOk && S.acc?.conductor) return; const note = await printCanvas(draw(inspPrintLines()), true); if (note) toast(note, 4000); }
+    else if (a === "inspprint") { if (!S._ckOk && S.acc?.conductor) return; ckLog("Printed the inspection report"); const note = await printCanvas(draw(inspPrintLines()), true); if (note) toast(note, 4000); }
     else if (a === "repprint") { const note = await printCanvas(draw(repLines()), true); if (note) toast(note, 4000); }
     else if (a === "repcsv") { const R = repState(), D = repData(); saveFile(`${R.kind}_report_${dmy(R.date).replace(/\//g, "-")}.csv`, csv([[REPORTS.find(r => r[0] === R.kind)[1], repHead()], ...D.flatMap(t => [[], ...(t.title ? [[t.title]] : []), ...(t.note ? [[t.note]] : [t.cols, ...t.rows, ...(t.foot.length ? [t.foot] : [])])])])); }
     else if (a === "preview") previewTicket();
-    else if (a === "inspoff") toast("The inspection report is open during a trip.");
+    else if (a === "inspoff") ckLog("Tapped Inspection report", "no trip running"), toast("The inspection report is open during a trip.");
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
     else if (a === "closetrip") { b.disabled = true; await closeTrip(); S._closed = await closedTrips(); paint(); }
@@ -1657,8 +1693,7 @@ document.addEventListener("click", async e => {
         await S.db.collection("appUsers").doc(id).set({ ...(old || {}), id, name, login: r.login, role, status: "Active", accountId: r.id });
         toast(`${name} can sign in as ${role === "Admin" ? "admin" : "viewer"} with ${r.login}`, 4000); paint(); }
       catch (er) { b.disabled = false; m.innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }
-    else if (a === "ckpinset") { const v = $("newCkPin").value.trim(); if (!/^\d{4,6}$/.test(v)) return toast("The checker PIN is 4 to 6 digits.");
-      if (/^(\d)\1+$/.test(v) || "0123456789".includes(v) || "9876543210".includes(v)) return toast("That PIN is too easy to guess.");
+    else if (a === "ckpinset") { const v = $("newCkPin").value.trim(); if (!/^\d{2}$/.test(v)) return toast("The checker PIN is 2 digits.");
       b.disabled = true; try { const salt = hexOf(crypto.getRandomValues(new Uint8Array(16))), it = 150000; await saveSettings({ checkerPin: { s: salt, it, h: await pinHash(v, salt, it) } }); toast("Checker PIN saved."); paint(); } finally { b.disabled = false; } }
     else if (a === "pinset") { const v = $("newPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("The PIN is 4 digits"); b.disabled = true; try { await api("auth", { action: "conductorpinset", pin: v }); S.office.pinReady = true; toast("Conductor PIN saved. Give it to the conductors.", 4000); } catch (er) { toast(er.message, 4200); } paint(); }
   } catch (er) { console.error(er); toast(er?.message ? "Couldn't do that: " + er.message : "Something went wrong. Try again.", 4200); paint(); }
@@ -1778,7 +1813,7 @@ document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target;
   try {
     if (f.id === "ckF") { const n = $("ckNo").value.trim(); if (!/^\d+$/.test(n)) { toast(S.ta ? "டிக்கெட் எண்ணை உள்ளிடவும்" : "Enter the ticket number."); return; }
-      const c = S._ckRes = ticketCheck(n); if (c.far && !(S._ckFar ||= []).includes(c.far)) S._ckFar.push(c.far); paint(); return; }
+      const c = S._ckRes = ticketCheck(n); S._ckN = (S._ckN || 0) + 1; { const t0 = S.ta; S.ta = false; ckLog("Checked a ticket", ticketCheck(n).txt); S.ta = t0; } if (c.far && !(S._ckFar ||= []).includes(c.far)) S._ckFar.push(c.far); paint(); return; }
     if (f.id === "tripF") {
       const d = S.duty, r = routeOf(d.routeId), n = r.stops.length, from = Math.max(0, Math.min(n - 1, +$("tsFrom").value || 0));
       const dir = from === 0 ? 1 : from === n - 1 ? -1 : +$("tsDir").value === -1 ? -1 : 1;
