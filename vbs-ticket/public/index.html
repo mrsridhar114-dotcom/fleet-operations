@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21m">
+<meta name="app-ver" content="2026-12-21n">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1096,7 +1096,7 @@ function machineSetHtml() {
     ${run ? `<button type="button" data-v="list">${S.acc?.conductor ? `Tickets of trip ${S.duty.trip} · print again` : `Tickets of trip ${S.duty.trip} · print again or void`}</button>` : ""}
     <button type="button" data-a="printer">Printer · ${PR.ch ? "connected" : how === "none" ? "off" : how === "phone" ? "phone print" : "Bluetooth"}</button>
     ${S.acc?.conductor && run ? `<button type="button" data-a="handover">Hand the machine to the admin</button>` : ""}
-    ${S.acc?.conductor ? `<button type="button" data-a="${S.train ? "trainoff" : "trainon"}">${S.train ? (S.ta ? "பயிற்சி முறையை நிறுத்து" : "Leave training mode") : (S.ta ? "பயிற்சி முறை" : "Training mode")}</button>` : ""}
+    ${S.acc?.conductor && (S.train || S.M.settings?.trainEnabled) ? `<button type="button" data-a="${S.train ? "trainoff" : "trainon"}">${S.train ? (S.ta ? "பயிற்சி முறையை நிறுத்து" : "Leave training mode") : (S.ta ? "பயிற்சி முறை" : "Training mode")}</button>` : ""}
     ${S.acc?.admin && handedOver() ? `<button type="button" class="pri" data-a="handback">Give the machine back to the conductor</button>` : ""}
   </div>`;
 }
@@ -1425,8 +1425,9 @@ function ckPinCard() {
 }
 // Training: the PIN that turns training mode on, and the training tickets sent to the office so far.
 function trainCard() {
-  const set = !!S.M.settings?.trainPin?.h, T = S.M.trainTrips || [], n = T.reduce((x, t) => x + (t.tickets || 0), 0);
+  const set = !!S.M.settings?.trainPin?.h, on = !!S.M.settings?.trainEnabled, T = S.M.trainTrips || [], n = T.reduce((x, t) => x + (t.tickets || 0), 0);
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Training</h3>
+    <div class="lg"><div class="i"><b>Training mode option on the machines: ${on ? "Shown" : "Hidden"}</b><span>${on ? "Settings › Training mode shows on every machine; it opens with the training PIN." : "Machines don't show Training mode. A machine already in training can still leave it."}</span></div><button type="button" class="btn${on ? "" : " dark"}" data-a="trtoggle">${on ? "Disable" : "Enable"}</button></div>
     <p class="sub">On a machine, Settings › Training mode opens with this PIN (only when no duty is open). Training tickets print "TRAINING · NOT VALID", have their own numbers, and are left out of every report and Fleet Operations. ${set ? "" : "<b>Not set yet.</b> "}The PIN is 2 digits.</p>
     <div class="row"><input id="newTrPin" type="password" inputmode="numeric" maxlength="2" autocomplete="off" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="New 2-digit training PIN" aria-label="New training PIN"><button type="button" class="btn dark" data-a="trpinset">${set ? "Change PIN" : "Set PIN"}</button></div>
     <div class="lg"><div class="i"><b>Training tickets in the office: ${n}</b><span>${T.length} trip${T.length === 1 ? "" : "s"}</span></div><button type="button" class="btn red" data-a="trremove"${T.length ? "" : " disabled"}>Remove</button></div></div>`;
@@ -1513,6 +1514,7 @@ function checkerPin() {
 // Operations. Leaving training clears them from the machine; the admin removes them from the office (Office › Settings).
 function trainOn() {
   const L = (en, ta) => S.ta ? ta : en, P = S.M.settings?.trainPin;
+  if (!S.M.settings?.trainEnabled) return; // the admin turned the training option off
   if (onDuty()) return toast(L("Close the day first, then start training.", "முதலில் டியூட்டி முடிக்கவும், பிறகு பயிற்சி தொடங்கவும்."));
   if (!P?.h) return toast(L("The admin hasn't set the training PIN yet.", "நிர்வாகி இன்னும் பயிற்சி PIN அமைக்கவில்லை."));
   pinPad({ P, title: L("Training PIN", "பயிற்சி PIN"), sub: L("Tickets in training are not valid and are removed later.", "பயிற்சி டிக்கெட்டுகள் செல்லாது; பின்னர் நீக்கப்படும்."), log: (a, d) => ckLog(a, d, "train"),
@@ -1870,6 +1872,7 @@ document.addEventListener("click", async e => {
     else if (a === "inbustoggle") { if (!S.acc?.admin) return; const on = S.M.settings?.showInBus !== false; b.disabled = true; try { await saveSettings({ showInBus: !on }); toast(on ? "Passengers in bus is now hidden from the conductor." : "Passengers in bus is now shown to the conductor."); paint(); } finally { b.disabled = false; } }
     else if (a === "trainon") trainOn();
     else if (a === "trainoff") { dialog(`<h2>${S.ta ? "பயிற்சி முறையை நிறுத்தவா?" : "Leave training mode?"}</h2><p class="sub">${S.ta ? "பயிற்சி டிக்கெட்டுகள் இந்த மெஷினிலிருந்து நீக்கப்படும்." : "The training tickets are cleared from this machine. The admin removes them from the office."}</p><div class="row"><button type="button" class="btn" data-x>${S.ta ? "ரத்து" : "Cancel"}</button><button type="button" class="btn dark" data-ok>${S.ta ? "நிறுத்து" : "Leave training"}</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); trainOff(); }; }); }
+    else if (a === "trtoggle") { if (!S.acc?.admin) return; const on = !!S.M.settings?.trainEnabled; b.disabled = true; try { await saveSettings({ trainEnabled: !on }); toast(on ? "Training mode is hidden on the machines." : "Training mode now shows on the machines."); paint(); } finally { b.disabled = false; } }
     else if (a === "trpinset") { const v = $("newTrPin").value.trim(); if (!/^\d{2}$/.test(v)) return toast("The training PIN is 2 digits.");
       b.disabled = true; try { const salt = hexOf(crypto.getRandomValues(new Uint8Array(16))), it = 150000; await saveSettings({ trainPin: { s: salt, it, h: await pinHash(v, salt, it) } }); toast("Training PIN saved."); paint(); } finally { b.disabled = false; } }
     else if (a === "trremove") { const T = S.M.trainTrips || []; if (!T.length) return toast("No training tickets.");
