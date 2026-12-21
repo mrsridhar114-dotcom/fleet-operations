@@ -135,8 +135,9 @@ html.fo-boot.fo-login body::before{content:none}`;
     document.body ? add() : document.addEventListener("DOMContentLoaded", add);
     return ui;
   }
-  // The start screen: Conductor (the one PIN the admin set for all conductors) or Admin (user ID and password). The very
-  // first time, the admin is set up with the user ID written in Vercel's OWNER_EMAILS setting.
+  // The start screen: Conductor (the one PIN the admin set for all conductors), Viewer (user ID the first time on a phone,
+  // then only their own 6-digit PIN) or Admin (user ID and password). The very first time, the admin is set up with the
+  // user ID written in Vercel's OWNER_EMAILS setting.
   function showLogin() {
     document.documentElement.classList.add("fo-login");
     const go = async () => {
@@ -154,10 +155,17 @@ html.fo-boot.fo-login body::before{content:none}`;
 #foLogin label.keep{flex-direction:row;align-items:center;gap:10px;font-weight:500;font-size:14px;cursor:pointer}#foLogin label.keep input{width:20px;height:20px;margin:0;accent-color:#3b7d1e}`;
       const wrap = document.createElement("div"); wrap.id = "foLogin";
       wrap.innerHTML = `<style>${css}</style>
-        <div class="card" id="foStart"><h1>VBS Ticket</h1><p>Choose how you are using the ticket machine.</p>
+        <div class="card" id="foStart"><h1>VBS Ticket</h1><p>Choose how you are using VBS Ticket.</p>
           <button type="button" class="way" id="foCond"><i aria-hidden="true">🎫</i><span><b>Conductor · நடத்துநர்</b>Enter the PIN and start duty</span></button>
-          <button type="button" class="way" id="foAdm"><i aria-hidden="true">🔒</i><span><b>Office</b>Admin or viewer · user ID and password</span></button></div>
-        <form novalidate id="foAdmF" hidden><h1 id="foT">Office sign-in</h1><p id="foSub">Enter your user ID and password.</p>
+          <button type="button" class="way" id="foView"><i aria-hidden="true">👁</i><span><b>Viewer · பார்வையாளர்</b>See collections and buses · your own PIN</span></button>
+          <button type="button" class="way" id="foAdm"><i aria-hidden="true">🔒</i><span><b>Admin · நிர்வாகி</b>User ID and password</span></button></div>
+        <form novalidate id="foVwF" hidden><h1>Viewer · பார்வையாளர்</h1><p>First time on this phone: enter your user ID. Next time you only enter your PIN.</p>
+          <label>User ID<input id="foVId" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="80"></label>
+          <label class="keep"><input type="checkbox" id="foVKeep" checked>Keep me signed in on this phone</label>
+          <div class="err" id="foVErr" role="alert"></div><button type="submit">Next · enter PIN</button>
+          <p style="font-size:13px">No user ID or PIN yet? Ask the admin.</p>
+          <button type="button" class="lnk" id="foVBack">Back</button></form>
+        <form novalidate id="foAdmF" hidden><h1 id="foT">Admin sign-in</h1><p id="foSub">Enter your user ID and password.</p>
           <label>User ID<input id="foId" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="80"></label>
           <label id="foNameL" hidden>Your name<input id="foName" autocomplete="name" maxlength="80"></label>
           <label>Password<span class="pw"><input id="foPw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64"><button type="button" class="show" id="foShow" aria-label="Show password">Show</button></span></label>
@@ -170,10 +178,25 @@ html.fo-boot.fo-login body::before{content:none}`;
       document.body.appendChild(wrap);
       const $ = id => document.getElementById(id);
       let setup = false;
-      const show = which => { $("foStart").hidden = which !== "start"; $("foAdmF").hidden = which !== "admin"; wrap.hidden = which === "pin"; };
+      const show = which => { $("foStart").hidden = which !== "start"; $("foAdmF").hidden = which !== "admin"; $("foVwF").hidden = which !== "viewer"; wrap.hidden = which === "pin"; };
+      // Viewer: the user ID is remembered on the phone after the first sign-in, so next time it is the PIN only.
+      const VKEY = "vt-viewer", vMe = () => { try { return JSON.parse(localStorage.getItem(VKEY) || "null"); } catch { return null; } };
+      const viewerPin = (login, name, remember) => {
+        show("pin");
+        pinPad({ title: name ? `Welcome back, ${name.split(/\s+/)[0]}` : "Viewer · பார்வையாளர்", sub: "Enter your 6-digit PIN", len: 6,
+          links: [...(name ? [[`Not ${name.split(/\s+/)[0]}? Change viewer`, () => { try { localStorage.removeItem(VKEY); } catch {} document.getElementById("foPin")?.remove(); openViewer(); }]] : []), ["Back", () => { document.getElementById("foPin")?.remove(); show("start"); }]],
+          onDone: async (pin, ui) => {
+            try { const r = await api("auth", { action: "viewerpin", login, pin, remember }); try { localStorage.setItem(VKEY, JSON.stringify({ login: r.login || login, name: r.name || "", remember })); } catch {} setLast("viewer"); location.reload(); }
+            catch (er) { ui.clear(); ui.err(er.message); }
+          } });
+      };
+      const openViewer = () => { const v = vMe(); if (v?.login) return viewerPin(v.login, v.name, v.remember !== false); show("viewer"); $("foVErr").textContent = ""; setTimeout(() => $("foVId").focus(), 30); };
+      $("foView").onclick = openViewer;
+      $("foVBack").onclick = () => show("start");
+      $("foVwF").onsubmit = e => { e.preventDefault(); const login = $("foVId").value.trim(); if (!login) return $("foVErr").textContent = "Enter your user ID."; viewerPin(login, "", $("foVKeep").checked); };
       const setSetup = on => {
         setup = on; $("foNameL").hidden = !on; $("foPw2L").hidden = !on; $("foKeepL").hidden = on; $("foSetup").hidden = on || st.adminReady; $("foHelp").hidden = on;
-        $("foT").textContent = on ? "Set up the admin" : "Office sign-in";
+        $("foT").textContent = on ? "Set up the admin" : "Admin sign-in";
         $("foSub").textContent = on ? "Use the user ID written in Vercel's OWNER_EMAILS setting, and choose a password of 8 characters or more." : "Enter your user ID and password.";
         $("foGo").textContent = on ? "Set up and sign in" : "Sign in"; $("foPw").autocomplete = on ? "new-password" : "current-password"; $("foErr").textContent = "";
       };
@@ -196,7 +219,7 @@ html.fo-boot.fo-login body::before{content:none}`;
           } });
       };
       $("foCond").onclick = openPin;
-      wrap.querySelector("form").onsubmit = async e => {
+      $("foAdmF").onsubmit = async e => {
         e.preventDefault(); $("foErr").textContent = ""; $("foGo").disabled = true;
         const login = $("foId").value.trim(), password = $("foPw").value;
         try {
@@ -212,6 +235,7 @@ html.fo-boot.fo-login body::before{content:none}`;
       };
       // The way in used last time opens by itself; Back shows both.
       if (lastWay() === "conductor") return openPin();
+      if (lastWay() === "viewer") return openViewer();
       if (lastWay() === "admin" && st.adminReady) { $("foAdm").onclick(); return; }
       setTimeout(() => $("foCond").focus(), 50);
     };
