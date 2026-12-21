@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21za">
+<meta name="app-ver" content="2026-12-21zb">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -236,6 +236,25 @@ table.t tr[data-open]{cursor:pointer}
 </head>
 <body>
 <div id="app"><div class="boot"><div><b style="font-size:24px">VBS Ticket</b><p class="sub">Opening…</p></div></div></div>
+<script>
+/* If the app has not opened after 15 seconds (a weak signal, or an error while starting), say so on the screen, with
+   what went wrong, the version and Try again, instead of "Opening…" for ever. Plain old JavaScript, so it runs on any
+   machine even if the rest of the page can't. */
+(function () {
+  var errs = []; window.__bootErr = errs;
+  window.addEventListener("error", function (e) { errs.push((e.message || "error") + (e.filename ? " (" + String(e.filename).split("/").pop() + ":" + e.lineno + ")" : "")); show(); });
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason; errs.push("Start-up: " + (r && r.message ? r.message : String(r))); show(); });
+  function show(late) {
+    var b = document.querySelector("#app .boot"); if (!b || !/Opening|Signing in/.test(b.textContent)) return;
+    if (!late && !errs.length) return;
+    var v = (document.querySelector('meta[name="app-ver"]') || {}).content || "";
+    b.innerHTML = '<div style="max-width:340px"><b style="font-size:22px">VBS Ticket</b><p class="sub" style="margin:8px 0">' + (errs.length ? "The app couldn't start." : "Still opening. The internet may be slow or not connected, or the machine needs a restart.") + "</p>" +
+      (errs.length ? '<p class="sub" style="font-size:12px;word-break:break-word;color:#b3261e">' + errs.slice(0, 3).join("<br>").replace(/</g, "&lt;").replace(/&lt;br>/g, "<br>") + "</p>" : "") +
+      '<p class="sub" style="font-size:12px">Version ' + v + (window.VBSAndroid ? " · POS app" : "") + (navigator.onLine === false ? " · no internet" : "") + '</p><button type="button" class="btn dark" onclick="location.reload()" style="margin-top:10px">Try again</button></div>';
+  }
+  setTimeout(function () { show(true); }, 15000);
+})();
+</script>
 <div id="printArea"></div>
 <script src="/ticket-qr.js"></script>
 <script>
@@ -2472,7 +2491,7 @@ async function boot() {
   if (IDB.memOnly()) toast("This browser can't keep tickets on the phone. Use Chrome, not a private window.", 6000);
 }
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-boot();
+boot().catch(e => { (window.__bootErr || []).push("Start-up: " + (e?.message || e)); $("app").innerHTML = `<div class="boot"><div><b>VBS Ticket couldn't start</b><p class="sub">${esc(e?.message || e)}</p><button class="btn" type="button" onclick="location.reload()">Try again</button></div></div>`; });
 }
 </script>
 </body>

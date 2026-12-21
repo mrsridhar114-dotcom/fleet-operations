@@ -1,4 +1,4 @@
-// VBS Ticket service worker: lets Android install the app, and opens it on a bus without signal.
+// VBS Ticket service worker: lets Android install the app, and opens it on a bus without signal or with a weak one.
 // The page and its runtime are kept from the last visit and refreshed from the network whenever there is signal.
 // Records and API calls are never cached here (the app keeps its own outbox and tickets on the phone).
 const CACHE = "vt-shell-v1", SHELL = ["/", "/claude-shim.js", "/ticket-qr.js", "/manifest.webmanifest", "/ticket-icon-192.png"];
@@ -11,10 +11,13 @@ self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
   await self.clients.claim();
 })()));
+// The network first, but on a weak signal (no answer in 4 seconds) the copy kept from the last visit opens the app; the
+// network answer, when it comes, is kept for next time (and the app reloads itself when a newer version is out).
 async function fresh(req, key) {
-  const c = await caches.open(CACHE);
-  try { const r = await fetch(req); if (r.ok) c.put(key, r.clone()); return r; }
-  catch { const hit = await c.match(key); if (hit) return hit; throw new Error("offline"); }
+  const c = await caches.open(CACHE), hit = await c.match(key);
+  const net = fetch(req).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
+  if (!hit) return net.catch(() => { throw new Error("offline"); });
+  return Promise.race([net.catch(() => hit), new Promise(res => setTimeout(() => res(hit), 4000))]);
 }
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
