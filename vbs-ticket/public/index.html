@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21z">
+<meta name="app-ver" content="2026-12-21z2">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -69,21 +69,23 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 /* The ticket screen fits one phone screen: header, bus stop, the stops (they share the space left), passengers, pay and print, tabs.
    Only the list of stops scrolls, and only if a route has more stops than fit. */
 #app.fit{height:100vh;height:100dvh;min-height:0;overflow:hidden}
-#app.fit .bar{padding:calc(5px + env(safe-area-inset-top,0px)) 10px 5px;gap:8px}#app.fit .bar .t b{font-size:15px}#app.fit .bar .t span{font-size:12px}#app.fit .ib{width:40px;height:40px}
+#app.fit .bar{padding:calc(5px + env(safe-area-inset-top,0px)) 10px 5px;gap:8px}#app.fit .bar .t{min-width:0}#app.fit .bar .t b{font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#app.fit .bar .t span{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#app.fit .ib{width:40px;height:40px}
 #app.fit main{min-height:0;overflow:hidden;padding:6px 8px;gap:6px}
 .fit .from{padding:4px 6px;gap:6px}.fit .from .nm{min-width:0}
 .fit .from .nm b{font-size:20px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.fit .from button{min-width:42px;height:42px}
 .dsec{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
 .dsec .lbl,.psec .lbl{margin:0 2px;min-height:18px}.dsec .lbl .nf{color:#b3261e;font-weight:650;text-align:right}
-.fit .dest{flex:1;min-height:0;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));grid-auto-rows:minmax(42px,1fr);gap:5px;overflow:auto;align-content:stretch}
-.fit .dest button{min-height:0;padding:2px 3px;display:flex;flex-direction:column;justify-content:center}
-.fit .dest button b{font-size:clamp(15px,4vw,16.5px);letter-spacing:-.1px;white-space:normal;overflow-wrap:break-word;hyphens:none;line-height:1.12;max-width:100%} /* every stop in one big size; a long name wraps */.fit .dest button small{font-size:11.5px;margin-top:2px}
+.fit .dest{flex:1;min-height:0;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));grid-auto-rows:minmax(min-content,1fr);gap:5px;overflow:auto;align-content:start} /* each tile as tall as its name needs; more stops than fit: the list scrolls */
+.fit .dest button{min-height:58px;padding:2px 3px 4px;display:flex;flex-direction:column;justify-content:center}
+.fit .dest button b{font-size:clamp(15px,4vw,16.5px);letter-spacing:-.1px;white-space:normal;overflow-wrap:normal;hyphens:none;line-height:1.12;max-width:100%} /* every stop in one big size; a long name wraps */.fit .dest button small{font-size:11.5px;margin-top:2px}
 .fit .dest .none{align-self:start}
 .dest button{position:relative}.dest button .km{position:absolute;top:2px;right:5px;font-size:11.5px;font-weight:800;color:var(--mut);line-height:1}
-.dest button .fare{display:block;font-size:19px;font-weight:800;line-height:1.1;margin-top:2px}.fit .dest button{padding-top:13px}
+.dest button .fare{display:block;font-size:19px;font-weight:800;line-height:1.1;margin-top:2px}.fit .dest button{padding-top:15px}
 .dest button[aria-pressed=true] .km{color:#c9d0d6}.dest button.main .km{color:#33557f}
 .fit .pax{gap:5px}
-.fit .pc{flex-wrap:nowrap;padding:3px 3px 3px 7px;gap:2px}.fit .pc .n{flex:1 1 auto;min-width:0}.fit .pc .n b{display:block;font-size:clamp(12px,3.4vw,14px)}.fit .pc .n small{display:block;margin:0;font-size:11.5px}
+.fit .pc{flex-wrap:nowrap;padding:3px 3px 3px 7px;gap:2px}.fit .pc .n{flex:1 1 auto;min-width:0}.fit .pc .n b{display:block;font-size:clamp(12px,3.4vw,14px)}.fit .pc .n small{display:block;margin:0;font-size:11.5px}.fit .pc .disc{display:table;margin:2px 0 0}
+@media (max-height:760px){.fit .pc button{width:42px;height:38px;font-size:20px}.fit .pc output{font-size:18px}.fit .pc{padding:2px 2px 2px 7px}} /* short POS screens: smaller counters, more room for the stops */
+.fit .dest.more{-webkit-mask-image:linear-gradient(#000 82%,rgba(0,0,0,.25));mask-image:linear-gradient(#000 82%,rgba(0,0,0,.25))} /* more stops below: the list fades out, so the conductor scrolls */
 .fit .pc button{width:clamp(36px,10vw,44px);height:42px;font-size:21px;flex:none}.fit .pc output{flex:none;min-width:24px;font-size:19px}
 .paybar{display:flex;gap:6px;align-items:stretch}
 .paybar .pay{flex:none;width:58px;height:54px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:750;font-size:14px;line-height:1.1}
@@ -269,7 +271,7 @@ const S = {
   view: "home", to: null, cnt: { full: 0, half: 0, stu: 0, lug: 0 }, pay: "Cash", ta: false,
   outbox: 0, outErr: "", office: { tab: "live", date: todayISO(), bus: "", open: null, edit: null }
 };
-const PAX = [["full", "Full", "முழு டிக்கெட்"], ["half", "Half", "அரை டிக்கெட்"], ["stu", "Student", "மாணவர்கள்"], ["lug", "Luggage", "லக்கேஜ்"], ["pass", "Pass / Free", "பாஸ் / இலவசம்"]];
+const PAX = [["full", "Full", "முழு டிக்கெட்"], ["half", "Half", "அரை டிக்கெட்"], ["stu", "Student", "மாணவர்"], ["lug", "Luggage", "லக்கேஜ்"], ["pass", "Pass / Free", "பாஸ் / இலவசம்"]];
 const VOID_WHY = ["Wrong stop", "Wrong number of passengers", "Printer did not print", "Passenger got down before paying", "Other"];
 const busOf = id => S.M.buses.find(b => b.id === id);
 const routeOf = id => S.M.routes.find(r => r.id === id);
@@ -292,6 +294,7 @@ const stuOf = (r, f) => stuPct(r) != null && f != null ? Math.round(f * (100 - s
 function amountOf(r, a, b, c) { const f = fareOf(r, a, b); if (f == null) return 0; return c.full * f + c.half * halfOf(r, f) + c.stu * stuOf(r, f) + c.lug * lugOf(r); }
 const heads = c => c.full + c.half + c.stu + (c.pass || 0);
 const ZERO = () => ({ full: 0, half: 0, stu: 0, lug: 0, pass: 0 });
+const passOn = () => S.M.settings?.passOn === true; // the admin turns Pass / Free on for the machines (off until then)
 const PASS_TYPES = () => (S.M.settings?.passTypes?.length ? S.M.settings.passTypes : ["Monthly pass", "Staff / company", "Police warrant", "Free (other)"]);
 const stopName = (r, i) => S.ta ? (r.stops[i]?.ta || r.stops[i]?.n || "") : (r.stops[i]?.n || "");
 const SAMPLE_ROUTE = { name: "Vellore – Arakkonam", lug: 10, halfPct: 50, stuFare: 0, fares: {},
@@ -313,7 +316,6 @@ async function startLinked() {
   sub("conductors", L => { S.M.conductors = L.filter(c => c.status !== "Inactive").map(c => ({ id: c.id, name: c.name || "", phone: c.phone || "" })).sort((a, b) => a.name.localeCompare(b.name)); });
   sub("ticketRoutes", L => { S.M.routes = L.filter(r => r.stops?.length >= 2).sort((a, b) => String(a.name).localeCompare(String(b.name))); });
   sub("appUsers", L => { S.M.users = L.filter(u => !u.shared); const rec = L.find(u => u.accountId === S.me.id); S.myRec = rec || null; S.acc = accessOf(rec); });
-  sub("busLoc", L => { S.M.busLoc = L; });
   sub("inspLog", L => { S.M.inspLog = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
   sub("ticketTrips", L => { const R = L.filter(x => x.date >= shiftDay(todayISO(), -62)); S.M.trips = R.filter(x => !x.train); S.M.trainTrips = L.filter(x => x.train); }); // training trips are left out of everything but Office › Settings › Training
   S.db.collection("appMeta").doc("ticketing").onSnapshot(d => { S.M.settings = d.exists ? d.data() : {}; applyReset(); paint(); }, () => {});
@@ -676,7 +678,8 @@ const TILE = {
   day: TI('<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>'),
   insp: TI('<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 13l2 2 4-4"/>'),
   set: TI('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
-  print: TI('<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/>')
+  print: TI('<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/>'),
+  msg: TI('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>')
 };
 function topBar(title, sub, right = "", home = false) {
   const net = `<span class="net${S.online ? "" : " off"}"><i></i>${S.online ? "Online" : "No signal"}${S.outbox ? ` · ${S.outbox} to send` : ""}</span>`;
@@ -800,7 +803,7 @@ function render() {
   if (S.office?.edit && $("reName")?.dataset.rid === S.office.edit.id && !routeRead) readRoute(); // only the route that is on screen
   const keep = [...typed].map(k => { const el = document.querySelector(k); return el && [k, el.type === "checkbox" ? el.checked : el.value]; }).filter(Boolean);
   const act = document.activeElement, ak = boxKey(act), sel = ak && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
-  drawScreen(); taDom(app); routeRead = false; setTimeout(checkMsgs, 300); lockApp(); if (S.view === "office" && S.office?.tab === "map") setTimeout(drawMap, 0);
+  drawScreen(); taDom(app); moreStops(); routeRead = false; setTimeout(checkMsgs, 300); lockApp();
   for (const [k, v] of keep) { const el = document.querySelector(k); if (!el) typed.delete(k); else if (el.type === "checkbox") el.checked = v; else if (el.value !== v) el.value = v; }
   if (ak && document.activeElement !== document.querySelector(ak)) { const el = document.querySelector(ak); if (el) { el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(...sel); } catch {} } }
 }
@@ -813,6 +816,7 @@ function drawScreen() {
   if (S.view === "menu" && S.acc?.conductor) S.view = "settings";
   if (S.view === "settings") return app.innerHTML = topBar(S.ta ? "அமைப்புகள்" : "Settings", roleName()) + `<main>${machineSetHtml()}</main>`;
   if (S.view === "menu") return app.innerHTML = topBar("Menu", roleName(), SIGNOUT()) + `<main>${menuHtml()}</main>`;
+  if (S.view === "msg" && S.acc?.admin) return app.innerHTML = topBar(S.ta ? "செய்தி அனுப்பு" : "Send message", roleName()) + `<main><button type="button" class="btn" data-v="home">‹ Home</button>${msgCard()}</main>`;
   if (S.view === "printer") return app.innerHTML = topBar("Printer", PR.ch ? "Connected: " + PR.name : "Not connected") + `<main>${printerHtml()}</main>`;
   const err = S.outErr ? `<div class="msg bad">${esc(S.outErr)}</div>` : "", toHome = S.acc?.conductor ? "" : `<button type="button" class="btn" data-v="home">‹ Home</button>`; // the conductor has Home in the top bar
   // For now the conductor also sees all the office reports (Print report › All reports), until we decide which stay.
@@ -861,6 +865,7 @@ function homeHtml() {
   const n = d ? (d.insp || []).length + (S._closed || []).reduce((a, t) => a + (t.insp || []).length, 0) : 0;
   tiles.push(T("insp", "insp", L("Inspection report", "பரிசோதனை அறிக்கை"), run ? (n ? `${n} ${L("today", "இன்று")}` : "") : L("During a trip", "டிரிப் நடக்கும்போது"), false, !run),
     T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), "", false, !d || !(S._closed || []).length), T("settings", "set", L("Settings", "அமைப்புகள்")));
+  if (S.acc?.admin) tiles.push(T("msg", "msg", L("Send message", "செய்தி அனுப்பு"), L("To the machines", "இயந்திரங்களுக்கு"))); // admins only: a message to every machine or one bus
   // Top right of the home screen: the language for the ticket screen (stop names and labels), and sign out.
   const right = `<button type="button" class="so" data-a="lang" aria-label="${S.ta ? "Show the ticket screen in English" : "Show the ticket screen in Tamil"}">${S.ta ? "English" : "தமிழ்"}</button>${SIGNOUT()}`;
   S._onHome = true;
@@ -1095,7 +1100,7 @@ function issueHtml(r) {
   <section class="dsec"><div class="lbl"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "இறங்கும் இடம்" : "Going to"}</span>${noFare ? `<span class="nf">${noFare === A.length ? "No fares from here · ask the office" : `${noFare} without fare · ask the office`}</span>` : ""}</div>
     <div class="dest" style="--cols:${cols}">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "No fare"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"${r.stops[i].m ? ` class="main" aria-description="Main stop"` : ""}>${kmTag(i)}<b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><strong class="fare">${rs(fi)}</strong></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div></section>
   <section class="psec"><div class="lbl"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பயணிகள் விவரம்" : "Passengers"}</span><button type="button" data-a="clr"${S.ta ? ' class="ta"' : ""}>${S.ta ? "அழி" : "Clear"}</button></div>
-    <div class="pax">${["half", "full", "lug", "stu", "pass"].map(k => PAX.find(p => p[0] === k)).map(([k, l, ta]) => `<div class="pc${k === "pass" ? " wide" : ""}"><div class="n"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : l}${k === "stu" && stuPct(r) != null ? `<span class="disc">${stuPct(r)}% ${S.ta ? "தள்ளுபடி" : "off"}</span>` : ""}</b><small>${price(k)}</small></div><button type="button" data-m="${k}" aria-label="One less ${l}">−</button><output aria-live="polite">${S.cnt[k]}</output><button type="button" data-p="${k}" aria-label="One more ${l}">+</button></div>`).join("")}</div></section>
+    <div class="pax">${["half", "full", "lug", "stu", ...(passOn() ? ["pass"] : [])].map(k => PAX.find(p => p[0] === k)).map(([k, l, ta]) => `<div class="pc${k === "pass" ? " wide" : ""}"><div class="n"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : l}${k === "stu" && stuPct(r) != null ? `<span class="disc">${S.ta ? "−" + stuPct(r) + "%" : stuPct(r) + "% off"}</span>` : ""}</b><small>${price(k)}</small></div><button type="button" data-m="${k}" aria-label="One less ${l}">−</button><output aria-live="polite">${S.cnt[k]}</output><button type="button" data-p="${k}" aria-label="One more ${l}">+</button></div>`).join("")}</div></section>
   <div class="paybar" role="group" aria-label="Paid by and print">${["Cash", "UPI"].map(m => `<button type="button" class="pay${S.ta ? " ta" : ""}" data-pay="${m}" aria-pressed="${S.pay === m}">${m === "UPI" ? (S.ta ? "QR<br>குறியீடு" : "UPI<br>QR") : (S.ta ? "பணம்" : m)}</button>`).join("")}<div class="tot"><b>${rs(amt)}</b></div><button type="button" class="pvb${S.ta ? " ta" : ""}" data-a="preview" aria-label="${S.ta ? "டிக்கெட் முன்னோட்டம்" : "Preview the ticket"}"${S.to == null || (!h && !S.cnt.lug) ? " disabled" : ""}>${ICON.eye}<span>${S.ta ? "பார்" : "Preview"}</span></button><button type="button" class="big" data-a="issue"${S.to == null || (!h && !S.cnt.lug) ? " disabled" : ""}>${S.pay === "UPI" ? (S.ta ? "QR · அச்சிடு" : "QR & print") : (S.ta ? "டிக்கெட் அச்சிடு" : "Print ticket")}</button></div>`;
 }
 function listHtml() {
@@ -1185,31 +1190,9 @@ function printerHtml() {
 /* ================= office ================= */
 function officeHtml() {
   const t = S.office.tab, tab = (k, l) => `<button type="button" role="tab" data-otab="${k}" aria-selected="${t === k}">${l}</button>`;
-  const body = t === "routes" ? routesHtml() : t === "settings" ? settingsHtml() : t === "reports" ? reportsHtml() : t === "map" ? mapHtml() : liveHtml();
-  return topBar("Office", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Tickets & trips")}${tab("map", "Live buses")}${tab("reports", "Reports")}${tab("routes", "Routes & fares")}${tab("settings", "Settings")}</div>${body}
+  const body = t === "routes" ? routesHtml() : t === "settings" ? settingsHtml() : t === "reports" ? reportsHtml() : liveHtml();
+  return topBar("Office", roleName()) + `<main><div class="otabs" role="tablist">${tab("live", "Tickets & trips")}${tab("reports", "Reports")}${tab("routes", "Routes & fares")}${tab("settings", "Settings")}</div>${body}
     <button type="button" class="btn" data-v="home">Back to the home screen</button></main>`;
-}
-// Live buses: where each bus was last seen (sent by its machine every 2 minutes during a trip). Amber after 15 minutes.
-const locAge = x => Math.round((Date.now() - new Date(x.at).getTime()) / 60000);
-function mapHtml() {
-  const L = [...(S.M.busLoc || [])].filter(x => x.at >= new Date(Date.now() - 864e5).toISOString()).sort((a, b) => String(a.busPlate).localeCompare(String(b.busPlate)));
-  return `<div class="card"><div id="busMap" style="height:56vh;border-radius:10px;background:#E1F5EE"></div><p class="sub" style="margin-top:6px">Each bus's last position today. Map © OpenStreetMap contributors.</p></div>
-    <div class="card"><div class="scroll"><table class="t nw"><thead><tr><th>Bus</th><th>Seen</th><th>Trip</th><th>Stage</th><th class="n">In bus</th><th class="n">Battery</th></tr></thead><tbody>${L.map(x => `<tr${locAge(x) > 15 ? ' class="hl"' : ""}><td>${esc(x.busPlate)}</td><td>${esc(hm(new Date(x.at)))} · ${locAge(x)} min ago</td><td>${x.trip || "-"}</td><td>${esc(x.stage || "-")}</td><td class="n">${x.inBus ?? "-"}</td><td class="n">${x.battery == null ? "-" : x.battery + "%"}</td></tr>`).join("") || `<tr><td colspan="6" class="sub">No bus has sent its position today. Machines send it during trips (the Android app, version 1.2).</td></tr>`}</tbody></table></div></div>`;
-}
-function loadLeaflet() {
-  if (window.L?.map) return Promise.resolve();
-  return S._lf ||= new Promise((ok, no) => { const c = document.createElement("link"); c.rel = "stylesheet"; c.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(c);
-    const j = document.createElement("script"); j.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; j.onload = ok; j.onerror = no; document.head.appendChild(j); });
-}
-async function drawMap() {
-  const el = $("busMap"); if (!el) return; try { await loadLeaflet(); } catch { el.innerHTML = `<p class="sub" style="padding:12px">The map couldn't load. The table below has each bus.</p>`; return; }
-  if (!$("busMap") || el._map) return;
-  const L0 = (S.M.busLoc || []).filter(x => x.lat && x.at >= new Date(Date.now() - 864e5).toISOString()), v = S.mapView;
-  const m = el._map = window.L.map(el).setView(v?.c || (L0[0] ? [L0[0].lat, L0[0].lng] : [12.92, 79.13]), v?.z || 11);
-  window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(m);
-  for (const x of L0) window.L.circleMarker([x.lat, x.lng], { radius: 9, color: locAge(x) > 15 ? "#854F0B" : "#0F766E", fillOpacity: 0.85 }).addTo(m)
-    .bindTooltip(`${x.busPlate} · ${x.stage || ""}`, { permanent: true, direction: "top", offset: [0, -8] }).bindPopup(`<b>${esc(x.busPlate)}</b><br>Trip ${x.trip || "-"} · ${esc(x.stage || "")}<br>In bus ${x.inBus ?? "-"} · battery ${x.battery ?? "-"}%<br>${hm(new Date(x.at))} (${locAge(x)} min ago)`);
-  m.on("moveend", () => { S.mapView = { c: m.getCenter(), z: m.getZoom() }; });
 }
 /* ================= viewer (read only) =================
    Three tabs: Live (trips running now, with their latest tickets), Closed today, and Day summary (any date of the last
@@ -1452,7 +1435,7 @@ function settingsHtml() {
     <label class="f" for="seUpiN">Name shown in the passenger's UPI app<input id="seUpiN" value="${esc(s.upiName || "")}" maxlength="40"></label>
     <button class="btn dark" type="submit">Save</button></form>
   ${busesCard()}${conductorsCard()}
-  ${themeCard()}${msgCard()}${condViewCard()}${fareRulesCard()}${condRepCard()}${machineCard()}${pinCard()}${ckPinCard()}${trainCard()}${freshCard()}${linkCard()}${usersCard()}`;
+  ${themeCard()}${condViewCard()}${fareRulesCard()}${condRepCard()}${machineCard()}${pinCard()}${ckPinCard()}${trainCard()}${freshCard()}${linkCard()}${usersCard()}`;
 }
 const inp = (id, ph, extra = "") => `<input id="${id}" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="${ph}" aria-label="${ph}" ${extra}>`;
 // Buses: on the shared app the plate number is how Fleet Operations finds the bus for its trip sheet.
@@ -1496,7 +1479,7 @@ function condViewCard() {
 // Messages to the machines: to one bus or all; each machine shows it once, until "OK, read" (logged as read).
 function msgCard() {
   const M = [...(S.M.settings?.msgs || [])].reverse().slice(0, 8), R = (S.M.inspLog || []).filter(e => e.kind === "msg");
-  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Messages to machines</h3>
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Message to the machines</h3>
     <label class="fr" for="msgTo"><span>To</span><select id="msgTo"><option value="all">Every machine</option>${S.M.buses.map(b => `<option value="${esc(b.id)}">${esc(b.plate)}</option>`).join("")}</select></label>
     <label class="f" for="msgText">Message (short; the conductor sees it once)<textarea id="msgText" rows="3" maxlength="300" placeholder="e.g. Road work at Walajapet. Take the bypass until Friday."></textarea></label>
     <button type="button" class="btn" data-a="msgtr">Translate to Tamil</button>
@@ -1515,7 +1498,10 @@ function machineCard() {
 }
 // The pass / free types the conductor can pick.
 function fareRulesCard() {
-  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Pass / free types</h3>
+  const on = passOn();
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Pass / free</h3>
+    <div class="lg"><div class="i"><b>Pass / Free · பாஸ் / இலவசம்: ${on ? "Shown" : "Hidden"}</b><span>${on ? "The conductor sees a Pass / Free counter on the ticket screen." : "The conductor doesn't see Pass / Free. Turn it on if your buses carry pass holders or free passengers."}</span></div>
+    <button type="button" class="btn${on ? "" : " dark"}" data-a="passtoggle">${on ? "Hide" : "Show"}</button></div>
     <p class="sub">The conductor taps Pass / Free and picks one of these. The ticket prints ₹0 with the type. The student discount % is set for each route in Routes & fares.</p>
     <label class="f" for="passIn">One per line<textarea id="passIn" rows="4" maxlength="400">${esc(PASS_TYPES().join("\n"))}</textarea></label>
     <button type="button" class="btn dark" data-a="passtypes">Save pass types</button></div>`;
@@ -1596,12 +1582,20 @@ async function pinHash(pin, salt, it) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
   return hexOf(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: Uint8Array.from(salt.match(/../g), h => parseInt(h, 16)), iterations: it }, k, 256));
 }
-/* ================= the machine: warnings, office messages, location, lock ================= */
+/* ================= the machine: warnings, office messages, lock ================= */
 // Battery: from the Android app, or the browser. A strip shows at 20% and below, red at 10%, unless charging.
 async function battRead() {
   try { if (APP?.battery) { const b = JSON.parse(APP.battery()); return { level: Math.round(b.level), charging: !!b.charging }; }
     if (navigator.getBattery) { const b = await navigator.getBattery(); return { level: Math.round(b.level * 100), charging: b.charging }; } } catch {}
   return null;
+}
+// The stop list fades at the bottom while there are more stops below. A single word too long for its tile (a long
+// village name) is made a little smaller, down to 13px, so it isn't split in the middle; the other stops keep the big size.
+function moreStops() {
+  const d = document.querySelector(".fit .dest"); if (!d) return;
+  for (const b of d.querySelectorAll("button b")) { let px = parseFloat(getComputedStyle(b).fontSize); while (b.scrollWidth > b.clientWidth + 1 && px > 13) { px -= .5; b.style.fontSize = px + "px"; } }
+  const f = () => d.classList.toggle("more", d.scrollTop + d.clientHeight < d.scrollHeight - 4);
+  f(); d.onscroll = f;
 }
 // New version: the machine is never closed, so every 5 minutes it checks the live version and, when it has changed,
 // reloads itself at a quiet moment (no pop-up open, no passengers being counted). Tickets are kept on the machine.
@@ -1640,15 +1634,6 @@ async function checkMsgs() {
     <button type="button" class="big" data-ok style="width:100%;margin-top:10px">${L("OK, read", "சரி, படித்தேன்")}</button>`, (d, close) => {
     d.querySelector("[data-ok]").onclick = async () => { S._seen.push(m.id); await kvSet("msgSeen", S._seen.slice(-100)); ckLog("Read message", m.id, "msg"); close(); S._msgOpen = false; setTimeout(checkMsgs, 400); };
   }, () => { S._msgOpen = false; });
-}
-// Live location: during a trip the machine sends where the bus is, every 2 minutes (Office › Live buses).
-function locSend() {
-  const d = S.duty; if (!S.acc?.conductor || !d || d.idle || S.train || !navigator.geolocation || !onDuty()) return;
-  navigator.geolocation.getCurrentPosition(p => {
-    const r = routeOf(d.routeId), D = inspData();
-    S.db.collection("busLoc").doc(d.busId).set({ busId: d.busId, busPlate: busOf(d.busId)?.plate || "", lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy || 0),
-      at: nowISO(), trip: d.trip, dn: d.dn || 1, stage: r?.stops[d.at]?.n || "", route: r?.name || "", inBus: D.n, battery: S.batt?.level ?? null, machine: S.machine?.id || "", byAcct: S.me?.id || "", byName: who() }).catch(() => {});
-  }, () => {}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
 }
 // Lock to the app (Android app only): the machine stays in this app; only the admin's unlock PIN lets it out.
 function lockApp() { try { if (APP?.lock && S.acc?.conductor && !S._unlocked && !S._lockAsked) { S._lockAsked = true; APP.lock(); } } catch {} } // once each time the app opens
@@ -2088,6 +2073,7 @@ document.addEventListener("click", async e => {
     else if (a === "ulpinset") { if (!S.acc?.admin) return; const v = $("newUlPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("The unlock PIN is 4 digits.");
       b.disabled = true; try { const salt = hexOf(crypto.getRandomValues(new Uint8Array(16))), it = 150000; await saveSettings({ unlockPin: { s: salt, it, h: await pinHash(v, salt, it) } }); toast("Unlock PIN saved."); paint(); } finally { b.disabled = false; } }
     else if (a === "trainoff") { dialog(`<h2>${S.ta ? "பயிற்சி முறையை நிறுத்தவா?" : "Leave training mode?"}</h2><p class="sub">${S.ta ? "பயிற்சி டிக்கெட்டுகள் இந்த மெஷினிலிருந்து நீக்கப்படும்." : "The training tickets are cleared from this machine. The admin removes them from the office."}</p><div class="row"><button type="button" class="btn" data-x>${S.ta ? "ரத்து" : "Cancel"}</button><button type="button" class="btn dark" data-ok>${S.ta ? "நிறுத்து" : "Leave training"}</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); trainOff(); }; }); }
+    else if (a === "passtoggle") { if (!S.acc?.admin) return; const on = passOn(); b.disabled = true; try { await saveSettings({ passOn: !on }); toast(on ? "Pass / Free is now hidden on the machines." : "Pass / Free is now shown on the machines."); paint(); } finally { b.disabled = false; } }
     else if (a === "passtypes") { if (!S.acc?.admin) return; const L = $("passIn").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 12); if (!L.length) return toast("Add at least one pass type.");
       await saveSettings({ passTypes: L }); toast(`${L.length} pass type${L.length === 1 ? "" : "s"} saved.`); paint(); }
     else if (a === "repdays") { if (!S.acc?.admin) return; const n = Math.round(+$("repDaysIn").value); if (!(n >= 1 && n <= 31)) return toast("Enter 1 to 31 days.");
@@ -2254,7 +2240,7 @@ async function boot() {
   applyReset(); // the office may have started fresh while this machine was away
   if (APP) { const p = await kvGet("appPrinter", null); if (p?.address) { PR.ch = { app: true }; PR.name = p.name; } }
   S.train = !!(await kvGet("train", false));
-  battPoll(); setInterval(battPoll, 60000); setTimeout(locSend, 15000); setInterval(locSend, 120000); setInterval(verCheck, 300000);
+  battPoll(); setInterval(battPoll, 60000); setInterval(verCheck, 300000);
   S.ta = !!(await kvGet("ta", false)); try { localStorage.setItem("vt-ta", S.ta ? "1" : "0"); } catch {} S._printHow = await kvGet("printHow", "bt"); S._lastDuty = await kvGet("lastDuty", null);
   S.duty = await kvGet("duty", null);
   if (S.duty && S.duty.date !== todayISO()) { S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, conductorId: S.duty.conductorId, dir: 1 }; S.duty = null; await kvSet("duty", null); }
