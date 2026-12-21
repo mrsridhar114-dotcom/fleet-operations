@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21x">
+<meta name="app-ver" content="2026-12-21y">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1499,8 +1499,10 @@ function msgCard() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Messages to machines</h3>
     <label class="fr" for="msgTo"><span>To</span><select id="msgTo"><option value="all">Every machine</option>${S.M.buses.map(b => `<option value="${esc(b.id)}">${esc(b.plate)}</option>`).join("")}</select></label>
     <label class="f" for="msgText">Message (short; the conductor sees it once)<textarea id="msgText" rows="3" maxlength="300" placeholder="e.g. Road work at Walajapet. Take the bypass until Friday."></textarea></label>
+    <button type="button" class="btn" data-a="msgtr">Translate to Tamil</button>
+    <label class="f" for="msgTa">Message in Tamil (check it; conductors with Tamil see this. Empty: they see the English)<textarea id="msgTa" rows="3" maxlength="400" lang="ta" placeholder="தமிழில் செய்தி"></textarea></label>
     <button type="button" class="btn dark" data-a="msgsend">Send</button>
-    ${M.map(m => { const rd = R.filter(e => e.detail === m.id); return `<div class="lg"><div class="i"><b>${esc(m.text)}</b><span>${dmy(m.at.slice(0, 10))} ${hm(new Date(m.at))} · to ${m.to === "all" ? "every machine" : esc(busOf(m.to)?.plate || "a bus")} · ${rd.length ? "read on " + rd.map(e => `${esc(e.busPlate || "machine " + (e.machine || ""))} ${esc(e.time)}`).join(", ") : "not read yet"}</span></div></div>`; }).join("")}</div>`;
+    ${M.map(m => { const rd = R.filter(e => e.detail === m.id); return `<div class="lg"><div class="i"><b>${esc(m.text)}</b>${m.ta ? `<span lang="ta" style="display:block">${esc(m.ta)}</span>` : ""}<span>${dmy(m.at.slice(0, 10))} ${hm(new Date(m.at))} · to ${m.to === "all" ? "every machine" : esc(busOf(m.to)?.plate || "a bus")} · ${rd.length ? "read on " + rd.map(e => `${esc(e.busPlate || "machine " + (e.machine || ""))} ${esc(e.time)}`).join(", ") : "not read yet"}</span></div></div>`; }).join("")}</div>`;
 }
 // Machine warnings and lock: the paper roll length for the paper count, and the 4-digit PIN that unlocks the app.
 function machineCard() {
@@ -1621,7 +1623,7 @@ async function checkMsgs() {
   const bus = S.duty?.busId, since = new Date(Date.now() - 3 * 864e5).toISOString();
   const m = (S.M.settings?.msgs || []).find(x => x.at >= since && (x.to === "all" || x.to === bus) && !S._seen.includes(x.id)); if (!m) return;
   S._msgOpen = true; const L = (en, ta) => S.ta ? ta : en, when = new Date(m.at);
-  dialog(`<h2>${L("Message from the office", "அலுவலகச் செய்தி")}</h2><p style="font-size:17px;line-height:1.4;margin:6px 0;white-space:pre-wrap">${esc(m.text)}</p><p class="sub">${dmy(m.at.slice(0, 10))} ${hm(when)} · ${esc(m.by || "Office")}</p>
+  dialog(`<h2>${L("Message from the office", "அலுவலகச் செய்தி")}</h2><p style="font-size:17px;line-height:1.4;margin:6px 0;white-space:pre-wrap">${esc(S.ta && m.ta ? m.ta : m.text)}</p><p class="sub">${dmy(m.at.slice(0, 10))} ${hm(when)} · ${esc(m.by || "Office")}</p>
     <button type="button" class="big" data-ok style="width:100%;margin-top:10px">${L("OK, read", "சரி, படித்தேன்")}</button>`, (d, close) => {
     d.querySelector("[data-ok]").onclick = async () => { S._seen.push(m.id); await kvSet("msgSeen", S._seen.slice(-100)); ckLog("Read message", m.id, "msg"); close(); S._msgOpen = false; setTimeout(checkMsgs, 400); };
   }, () => { S._msgOpen = false; });
@@ -2050,9 +2052,15 @@ document.addEventListener("click", async e => {
     else if (a === "trainon") trainOn();
     else if (a === "newroll") { await kvSet("paperMm", 0); S.paperPct = 0; S.paperSt = ""; toast(S.ta ? "புதிய ரோல் பதிவு செய்யப்பட்டது." : "New roll noted."); paint(); }
     else if (a === "unlock") unlockApp();
+    else if (a === "msgtr") { if (!S.acc?.admin) return; const text = $("msgText").value.trim(); if (!text) return toast("Type the message first."); b.disabled = true; b.textContent = "Translating…";
+      try { const r = await fetch("/api/db", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "translate", text }) }), j = await r.json().catch(() => ({}));
+        if (r.ok && j.ta) { $("msgTa").value = j.ta; toast("Tamil filled in. Check it before sending."); }
+        else toast(j.code === "no_key" ? "Automatic translation is not set up yet (Google key in Vercel). Type the Tamil yourself." : (j.error || "Could not translate. Type the Tamil yourself.")); }
+      catch { toast("No connection. Type the Tamil yourself."); }
+      b.disabled = false; b.textContent = "Translate to Tamil"; }
     else if (a === "msgsend") { if (!S.acc?.admin) return; const text = $("msgText").value.trim(), to = $("msgTo").value; if (!text) return toast("Type the message first.");
-      const msgs = [...(S.M.settings?.msgs || []), { id: uid(), at: nowISO(), by: who(), to, text: text.slice(0, 300) }].slice(-30); b.disabled = true;
-      try { await saveSettings({ msgs }); $("msgText").value = ""; toast(to === "all" ? "Sent to every machine." : `Sent to ${busOf(to)?.plate || "the bus"}.`); paint(); } finally { b.disabled = false; } }
+      const msgs = [...(S.M.settings?.msgs || []), { id: uid(), at: nowISO(), by: who(), to, text: text.slice(0, 300), ...($("msgTa").value.trim() ? { ta: $("msgTa").value.trim().slice(0, 400) } : {}) }].slice(-30); b.disabled = true;
+      try { await saveSettings({ msgs }); $("msgText").value = ""; $("msgTa").value = ""; toast(to === "all" ? "Sent to every machine." : `Sent to ${busOf(to)?.plate || "the bus"}.`); paint(); } finally { b.disabled = false; } }
     else if (a === "machinewarn") { if (!S.acc?.admin) return; const v = $("rollIn").value.trim(), n = +v; if (v !== "" && !(n >= 0 && n <= 200)) return toast("Enter the roll length in metres (0 to 200).");
       await saveSettings({ rollM: v === "" ? 0 : n }); toast(n ? `Paper warning at 90% of a ${n} m roll.` : "Paper count off (the printer's own warning still shows)."); paint(); }
     else if (a === "ulpinset") { if (!S.acc?.admin) return; const v = $("newUlPin").value.trim(); if (!/^\d{4}$/.test(v)) return toast("The unlock PIN is 4 digits.");
