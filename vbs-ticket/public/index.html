@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21l">
+<meta name="app-ver" content="2026-12-21m">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -849,7 +849,7 @@ function homeHtml() {
     : [T("start", "start", L("Start a trip", "டிரிப் தொடங்கு"), `${tr} ${d.trip}`, true), T("close", "close", L("Close the trip", "டிரிப் முடி"), "", false, true), T("day", "day", L("Close the day", "டியூட்டி முடி"), `${rs(dayX.cash + dayX.upi)} ${L("today", "இன்று")}`)];
   const n = d ? (d.insp || []).length + (S._closed || []).reduce((a, t) => a + (t.insp || []).length, 0) : 0;
   tiles.push(T("insp", "insp", L("Inspection report", "பரிசோதனை அறிக்கை"), run ? (n ? `${n} ${L("today", "இன்று")}` : "") : L("During a trip", "டிரிப் நடக்கும்போது"), false, !run),
-    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), "", false, !d || !(run || (S._closed || []).length)), T("settings", "set", L("Settings", "அமைப்புகள்")));
+    T("report", "print", L("Print report", "அறிக்கை அச்சிடு"), "", false, !d || !(S._closed || []).length), T("settings", "set", L("Settings", "அமைப்புகள்")));
   // Top right of the home screen: the language for the ticket screen (stop names and labels), and sign out.
   const right = `<button type="button" class="so" data-a="lang" aria-label="${S.ta ? "Show the ticket screen in English" : "Show the ticket screen in Tamil"}">${S.ta ? "English" : "தமிழ்"}</button>${SIGNOUT()}`;
   S._onHome = true;
@@ -1796,7 +1796,7 @@ document.addEventListener("click", async e => {
     else if (a === "repprint") { const note = await printCanvas(draw(repLines()), true); if (note) toast(note, 4000); }
     else if (a === "repcsv") { const R = repState(), D = repData(); saveFile(`${R.kind}_report_${dmy(R.date).replace(/\//g, "-")}.csv`, csv([[REPORTS.find(r => r[0] === R.kind)[1], repHead()], ...D.flatMap(t => [[], ...(t.title ? [[t.title]] : []), ...(t.note ? [[t.note]] : [t.cols, ...t.rows, ...(t.foot.length ? [t.foot] : [])])])])); }
     else if (a === "preview") previewTicket();
-    else if (a === "reportoff") toast(S.ta ? "இன்று டிரிப் தொடங்கிய பிறகு அச்சிடலாம்." : "The print report opens once a trip has started today.");
+    else if (a === "reportoff") toast(S.ta ? "முதல் டிரிப் முடிந்த பிறகு அச்சிடலாம்." : "The print report opens once the first trip is closed.");
     else if (a === "inspoff") ckLog("Tapped Inspection report", "no trip running"), toast("The inspection report is open during a trip.");
     else if (a === "dutygo") { const c = myConductor(); await startDuty({ busId: $("duBus").value, routeId: $("duRt").value, conductorId: c?.id || "", conductorName: c?.name || "", from: D.from });
       S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, dir: S.duty.dir }; kvSet("lastDuty", S._lastDuty); S._closed = await closedTrips(); paint(); }
