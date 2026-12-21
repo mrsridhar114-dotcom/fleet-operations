@@ -1,10 +1,12 @@
-// Sign in (admins and viewers: user ID and password; conductors: the shared PIN), sign out, change password, and the current login.
+// Sign in (admins: user ID and password; viewers: user ID and their own 6-digit PIN; conductors: the shared PIN), sign out, change password, and the current login.
 import { q } from "../lib/db.js";
 import { sendMail, mailReady } from "../lib/mail.js";
 import { send, fail, who, setSession, renewSession, clearSession, hashPassword, checkPassword, ownerKeys, adminKey, idKey, isIdLogin, idShow, conductorAccount, CONDUCTOR_ID, newId, readBody } from "../lib/http.js";
 
 const weakPw = p => p.length < 6 || /^(.)\1+$/.test(p) || ["123456", "1234567", "12345678", "654321", "password", "qwerty", "111111", "000000", "abcdef", "123123"].includes(p.toLowerCase());
 const WEAK_MSG = "Use at least 6 characters, and nothing easy to guess like 123456 or the same character repeated.";
+const weakPin6 = p => /^(\d)\1{5}$/.test(p) || ["123456", "234567", "345678", "456789", "654321", "987654", "012345", "121212", "112233"].includes(p);
+const vpinKey = id => "vpin:" + id; // a viewer's PIN, kept as a slow salted hash in tk_settings
 const weakPin = p => /^(\d)\1{3}$/.test(p) || ["1234", "2345", "3456", "4567", "5678", "6789", "4321", "9876", "0123"].includes(p);
 
 // Wrong-password limit: after LOGIN_TRIES wrong passwords in a row, sign-in for that email is paused for LOCK_MINUTES.
@@ -86,8 +88,9 @@ export default async function handler(req, res) {
         }
         return fail(res, 401, "bad_login", left <= 3 ? `User ID or password is wrong. ${left} ${left === 1 ? "try" : "tries"} left before sign-in is paused.` : "User ID or password is wrong.");
       }
-      const office = ownerKeys().includes(key) || (await q(`select 1 from tk_docs where coll = 'appUsers' and not deleted and data->>'accountId' = $1 and data->>'status' = 'Active' and data->>'role' in ('Admin', 'Viewer') limit 1`, [rows[0].id])).length;
-      if (!office) return fail(res, 403, "not_admin", "This login isn't an admin or viewer, or it has been turned off. Conductors tap Conductor and enter the PIN.");
+      const role = ownerKeys().includes(key) ? "Admin" : (await q(`select data->>'role' as role from tk_docs where coll = 'appUsers' and not deleted and data->>'accountId' = $1 and data->>'status' = 'Active' limit 1`, [rows[0].id]))[0]?.role;
+      if (role === "Viewer") return fail(res, 403, "viewer", "Viewers sign in with Viewer and their PIN.");
+      if (role !== "Admin") return fail(res, 403, "not_admin", "This login isn't an admin, or it has been turned off. Conductors tap Conductor and enter the PIN.");
       await clearLoginFails(key);
       setSession(res, rows[0].id, body.remember !== false);
       return send(res, 200, { ok: true });
@@ -110,6 +113,27 @@ export default async function handler(req, res) {
       await conductorAccount();
       setSession(res, CONDUCTOR_ID, true);
       return send(res, 200, { ok: true });
+    }
+    // Viewers: their user ID (remembered on the phone after the first time) and their own 6-digit PIN, set by an admin.
+    // 8 wrong PINs for one user ID pause it for 15 minutes.
+    if (action === "viewerpin") {
+      await who(req);
+      const key = adminKey(body.login), pin = String(body.pin || "");
+      if (!key) return fail(res, 400, "bad_request", "Enter your user ID.");
+      const lk = "vpin:" + key, lockedFor = await loginLocked(lk);
+      if (lockedFor) return fail(res, 429, "locked", `Too many wrong PINs. Try again in ${lockedFor} minute${lockedFor === 1 ? "" : "s"}.`);
+      const u = (await q(`select id, name from tk_users where email = $1`, [key]))[0];
+      const viewer = u && (await q(`select 1 from tk_docs where coll = 'appUsers' and not deleted and data->>'accountId' = $1 and data->>'status' = 'Active' and data->>'role' = 'Viewer' limit 1`, [u.id])).length;
+      const h = viewer ? (await q(`select value from tk_settings where key = $1`, [vpinKey(u.id)]))[0]?.value : null;
+      if (viewer && !h) return fail(res, 400, "no_pin", "Your PIN isn't set yet. Ask the admin.");
+      if (!h || !(await checkPassword(pin, h))) {
+        const left = await loginFailed(lk);
+        if (left < 0) return fail(res, 429, "locked", `Too many wrong PINs. Sign-in is paused for ${LOCK_MINUTES} minutes.`);
+        return fail(res, 401, "bad_pin", left <= 3 ? `User ID or PIN is wrong. ${left} ${left === 1 ? "try" : "tries"} left.` : "User ID or PIN is wrong.");
+      }
+      await clearLoginFails(lk);
+      setSession(res, u.id, body.remember !== false);
+      return send(res, 200, { ok: true, name: u.name, login: idShow(key) });
     }
     if (action === "logout") { clearSession(res); return send(res, 200, { ok: true }); }
 
@@ -163,6 +187,26 @@ export default async function handler(req, res) {
       else { if (!name) return fail(res, 400, "bad_request", "Enter the person's name."); id = newId(); await q(`insert into tk_users (id, email, name, pass, must_change) values ($1, $2, $3, $4, true)`, [id, key, name, hp]); }
       await clearLoginFails(key);
       return send(res, 200, { ok: true, id, login: idShow(key), existed: !!had[0] || !!mine });
+    }
+    // An admin adds a viewer (name and user ID), or sets a new PIN for one (body.account: the viewer's login). Viewers have
+    // no password: the PIN is how they sign in.
+    if (action === "viewerset") {
+      if (!me.admin) return fail(res, 403, "permission_denied", "Only an admin can set up viewers.");
+      const pin = String(body.pin || ""), name = String(body.name || "").trim().slice(0, 80), acct = String(body.account || "");
+      if (!/^\d{6}$/.test(pin)) return fail(res, 400, "bad_request", "The PIN must be 6 digits.");
+      if (weakPin6(pin)) return fail(res, 400, "bad_request", "That PIN is too easy to guess. Avoid 123456 or the same digit six times.");
+      let id = "", login = "";
+      if (acct) { const r = (await q(`select id, email from tk_users where id = $1`, [acct]))[0]; if (!r) return fail(res, 404, "not_found", "That viewer's login wasn't found."); id = r.id; login = idShow(r.email); }
+      else {
+        const key = idKey(body.login);
+        if (!key) return fail(res, 400, "bad_request", "Enter a 10-digit mobile number, or a user ID of 4 to 20 letters and digits starting with a letter.");
+        if (!name) return fail(res, 400, "bad_request", "Enter the person's name.");
+        if ((await q(`select 1 from tk_users where email = $1`, [key])).length) return fail(res, 409, "exists", `${idShow(key)} is already used by another login.`);
+        id = newId(); login = idShow(key);
+        await q(`insert into tk_users (id, email, name, pass, must_change) values ($1, $2, $3, $4, false)`, [id, key, name, await hashPassword(newId() + newId())]); // no usable password
+      }
+      await q(`insert into tk_settings (key, value, at) values ($1, $2, now()) on conflict (key) do update set value = excluded.value, at = now()`, [vpinKey(id), await hashPassword(pin)]);
+      return send(res, 200, { ok: true, id, login });
     }
     if (action === "profiles") {
       const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, 500);
