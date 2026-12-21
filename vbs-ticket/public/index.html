@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21z8">
+<meta name="app-ver" content="2026-12-21z9">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -336,6 +336,7 @@ async function startLinked() {
   sub("conductors", L => { S.M.conductors = L.filter(c => c.status !== "Inactive").map(c => ({ id: c.id, name: c.name || "", phone: c.phone || "" })).sort((a, b) => a.name.localeCompare(b.name)); });
   sub("ticketRoutes", L => { S.M.routes = L.filter(r => r.stops?.length >= 2).sort((a, b) => String(a.name).localeCompare(String(b.name))); });
   sub("appUsers", L => { S.M.users = L.filter(u => !u.shared); const rec = L.find(u => u.accountId === S.me.id); S.myRec = rec || null; S.acc = accessOf(rec); });
+  sub("ticketLive", L => { S.M.live = L; });
   sub("ticketDays", L => { S.M.days = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
   sub("inspLog", L => { S.M.inspLog = L.filter(x => x.date >= shiftDay(todayISO(), -62)); });
   sub("ticketTrips", L => { const R = L.filter(x => x.date >= shiftDay(todayISO(), -62)); S.M.trips = R.filter(x => !x.train); S.M.trainTrips = L.filter(x => x.train); }); // training trips are left out of everything but Office › Settings › Training
@@ -827,7 +828,7 @@ function render() {
   if (S.office?.edit && $("reName")?.dataset.rid === S.office.edit.id && !routeRead) readRoute(); // only the route that is on screen
   const keep = [...typed].map(k => { const el = document.querySelector(k); return el && [k, el.type === "checkbox" ? el.checked : el.value]; }).filter(Boolean);
   const act = document.activeElement, ak = boxKey(act), sel = ak && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
-  drawScreen(); taDom(app); moreStops(); routeRead = false; setTimeout(checkMsgs, 300); lockApp();
+  drawScreen(); taDom(app); moreStops(); routeRead = false; setTimeout(checkMsgs, 300); lockApp(); liveSend();
   for (const [k, v] of keep) { const el = document.querySelector(k); if (!el) typed.delete(k); else if (el.type === "checkbox") el.checked = v; else if (el.value !== v) el.value = v; }
   if (ak && document.activeElement !== document.querySelector(ak)) { const el = document.querySelector(ak); if (el) { el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(...sel); } catch {} } }
 }
@@ -1283,14 +1284,18 @@ function vToday() {
 }
 function vLive() {
   const L = tripsOn(todayISO()).filter(t => t.status !== "closed").sort((a, b) => String(a.busPlate).localeCompare(String(b.busPlate)));
-  if (!L.length) return `<div class="card"><h3>${vL("No trips running now", "இப்போது டிரிப் எதுவும் ஓடவில்லை")}</h3><p class="sub">${vL("A trip shows here as soon as its conductor issues the first ticket. It refreshes by itself.", "நடத்துநர் முதல் டிக்கெட் கொடுத்ததும் டிரிப் இங்கே தெரியும். தானாகப் புதுப்பிக்கும்.")}</p></div>`;
+  // a bus on a trip that has no ticket yet: only its live screen says so
+  const N = (S.M.live || []).filter(x => x.date === todayISO() && !x.off && !x.idle && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000 && !L.some(t => t.id === x.tripId));
+  const nt = N.map(x => `<article class="card vtrip"><div class="vrow"><b>${esc(busOf(x.busId)?.plate || x.busId)} · ${vL("Trip", "டிரிப்")} ${x.trip}</b><b>${rs(0)}</b></div><span class="sub">${esc(routeOf(x.routeId)?.name || "")} · ${vL("no ticket yet", "இன்னும் டிக்கெட் இல்லை")}</span>
+    <div class="row"><button type="button" class="btn dark sm" data-watch="bus:${esc(x.busId)}">${vL("Watch screen", "திரையைப் பார்")}</button></div></article>`).join("");
+  if (!L.length && !N.length) return `<div class="card"><h3>${vL("No trips running now", "இப்போது டிரிப் எதுவும் ஓடவில்லை")}</h3><p class="sub">${vL("A trip shows here as soon as its conductor issues the first ticket. It refreshes by itself.", "நடத்துநர் முதல் டிக்கெட் கொடுத்ததும் டிரிப் இங்கே தெரியும். தானாகப் புதுப்பிக்கும்.")}</p></div>`;
   return L.map(t => { const K = expandTrip(t), y = tripTot(K), last = K.at(-1), ago = last ? nowMin() - vMin(last.time) : 0, late = ago >= 30, open = S.viewer.open === t.id;
     return `<article class="card vtrip${late ? " late" : ""}"><div class="vrow"><b>${esc(t.busPlate)} · ${vL("Trip", "டிரிப்")} ${t.trip}</b><b>${rs(y.cash + y.upi)}</b></div>
       <span class="sub">${esc(t.routeName || "")}${t.conductorName ? ` · ${esc(t.conductorName)}` : ""} · ${y.n} ${vL("tickets", "டிக்கெட்")} · ${y.pax} ${vL("pax", "பயணி")}</span>
       <span>${vL("Now at", "இப்போது")} <b>${esc(t.atStop || "")}</b>${last ? ` · ${vL("last ticket", "கடைசி டிக்கெட்")} ${esc(last.time)} (${ago} ${vL("min ago", "நிமி. முன்")})` : ""}</span>
       ${late ? `<b class="vlate">${vL(`No ticket for ${ago} min`, `${ago} நிமிடமாக டிக்கெட் இல்லை`)}</b>` : ""}
       <div class="row"><button type="button" class="btn dark sm" data-watch="${esc(t.id)}">${vL("Watch screen", "திரையைப் பார்")}</button><button type="button" class="btn sm" data-vopen="${esc(t.id)}">${open ? vL("Hide tickets", "டிக்கெட்டுகளை மறை") : vL("Show tickets", "டிக்கெட்டுகளைக் காட்டு")}</button></div>
-      ${open ? inspRows(t) + [...K].reverse().map(k => `<div class="lg${k.void ? " void" : ""}"><div class="i"><b>${esc(String(k.no).split("-").pop())} · ${esc(k.fromName)} → ${esc(k.toName)} · ${rs(k.amt)}</b><span>${esc(k.time)} · ${paxTxt(k.cnt)} · ${esc(k.pay)}${k.void ? ` · Void: ${esc(k.void.reason || "")}` : ""}</span></div></div>`).join("") : ""}</article>`; }).join("");
+      ${open ? inspRows(t) + [...K].reverse().map(k => `<div class="lg${k.void ? " void" : ""}"><div class="i"><b>${esc(String(k.no).split("-").pop())} · ${esc(k.fromName)} → ${esc(k.toName)} · ${rs(k.amt)}</b><span>${esc(k.time)} · ${paxTxt(k.cnt)} · ${esc(k.pay)}${k.void ? ` · Void: ${esc(k.void.reason || "")}` : ""}</span></div></div>`).join("") : ""}</article>`; }).join("") + nt;
 }
 function vCash() {
   const B = busDay(todayISO()).filter(b => b.st !== "none" || b.K.length), cash = B.reduce((a, b) => a + b.x.cash, 0), C = B.filter(b => b.st === "closed"), ready = C.reduce((a, b) => a + b.x.cash, 0);
@@ -1339,20 +1344,28 @@ function vShare() {
 // Watch the conductor's screen: the ticket screen of a running trip, drawn as the machine shows it now (the stop it is
 // at, the last ticket's stop, passengers and amount), with every button switched off. Viewers and admins only.
 function watchHtml() {
-  const t = (S.M.trips || []).find(x => x.id === S.watch), r = t && routeOf(t.routeId), app = $("app");
+  const t0 = (S.M.trips || []).find(x => x.id === S.watch), app = $("app"), bus = String(S.watch).startsWith("bus:") ? S.watch.slice(4) : t0?.busId;
+  const lv = bus && (S.M.live || []).find(x => x.busId === bus && x.date === todayISO() && !x.off && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000);
+  const t = lv ? (S.M.trips || []).find(x => x.id === lv.tripId) : t0, r = routeOf(lv?.routeId || t?.routeId);
   const back = `<button type="button" class="so" data-a="unwatch">‹ ${vL("Back", "பின்செல்")}</button>`;
-  if (!t || !r || t.status === "closed") return topBar(vL("Watch screen", "திரையைப் பார்"), "", back) + `<main><div class="card"><h3>${vL("This trip is not running any more", "இந்த டிரிப் இப்போது ஓடவில்லை")}</h3><p class="sub">${t?.status === "closed" ? vL("The conductor closed it.", "நடத்துநர் அதை முடித்தார்.") : ""}</p></div></main>`;
-  const K = expandTrip(t), last = K.filter(k => !k.void).at(-1), keep = { duty: S.duty, cnt: S.cnt, to: S.to, pay: S.pay, trip: S.trip, passType: S.passType };
+  const plate = esc(t0?.busPlate || t?.busPlate || busOf(bus)?.plate || ""), who = esc(t?.conductorName || t0?.conductorName || "");
+  if (!r || (!lv && (!t || t.status === "closed"))) return topBar(vL("Watch screen", "திரையைப் பார்"), plate, back) + `<main><div class="card"><h3>${vL("This bus is not on a trip now", "இந்தப் பேருந்து இப்போது டிரிப்பில் இல்லை")}</h3><p class="sub">${t0?.status === "closed" ? vL("The conductor closed the trip.", "நடத்துநர் டிரிப்பை முடித்தார்.") : ""}</p></div></main>`;
+  if (lv?.idle) return topBar(`${vL("Watching", "பார்க்கிறீர்கள்")} · ${plate}`, who, back) + `<div class="watchbar" role="status">${vL("View only", "பார்வை மட்டும்")} · ${vL("updates by itself", "தானாகப் புதுப்பிக்கும்")}</div><main><div class="card"><h3>${vL(`Between trips · trip ${lv.trip} closed`, `டிரிப்களுக்கு இடையில் · டிரிப் ${lv.trip} முடிந்தது`)}</h3><p class="sub">${vL("The screen shows here again when the conductor starts the next trip.", "நடத்துநர் அடுத்த டிரிப்பைத் தொடங்கியதும் திரை மீண்டும் இங்கே தெரியும்.")}</p></div></main>`;
+  const K = t ? expandTrip(t) : [], last = K.filter(k => !k.void).at(-1), keep = { duty: S.duty, cnt: S.cnt, to: S.to, pay: S.pay, trip: S.trip, passType: S.passType };
   let html = "", inBus = 0;
   try {
-    S.duty = { busId: t.busId, routeId: t.routeId, dir: t.dir || 1, at: Number.isInteger(t.at) ? t.at : Math.max(0, r.stops.findIndex(s => s.n === t.atStop)), trip: t.trip, date: t.date };
-    S.trip = K; S.cnt = last ? { ...ZERO(), ...last.cnt } : ZERO(); S.to = last && ahead().includes(last.to) ? last.to : null; S.pay = last?.pay || "Cash"; S.passType = last?.passType || "";
+    S.trip = K;
+    if (lv) { S.duty = { busId: lv.busId, routeId: lv.routeId, dir: lv.dir || 1, at: lv.at || 0, trip: lv.trip, date: lv.date }; S.cnt = { ...ZERO(), ...lv.cnt }; S.to = lv.to; S.pay = lv.pay || "Cash"; S.passType = lv.passType || ""; }
+    else { S.duty = { busId: t.busId, routeId: t.routeId, dir: t.dir || 1, at: Number.isInteger(t.at) ? t.at : Math.max(0, r.stops.findIndex(s => s.n === t.atStop)), trip: t.trip, date: t.date };
+      S.cnt = last ? { ...ZERO(), ...last.cnt } : ZERO(); S.to = last && ahead().includes(last.to) ? last.to : null; S.pay = last?.pay || "Cash"; S.passType = last?.passType || ""; }
     inBus = inspData().n; html = issueHtml(r);
   } finally { Object.assign(S, keep); }
   app.classList.add("fit");
-  const ago = last ? nowMin() - vMin(last.time) : 0;
-  return topBar(`${vL("Watching", "பார்க்கிறீர்கள்")} · ${esc(t.busPlate)} · ${vL("Trip", "டிரிப்")} ${t.trip}`, `${esc(t.conductorName || "")} · ${vL("in bus", "பேருந்தில்")} ${inBus}`, back)
-    + `<div class="watchbar" role="status">${vL("View only", "பார்வை மட்டும்")} · ${last ? vL(`last ticket ${last.time} (${ago} min ago)`, `கடைசி டிக்கெட் ${last.time} (${ago} நிமி. முன்)`) : vL("no ticket yet", "இன்னும் டிக்கெட் இல்லை")} · ${vL("updates by itself", "தானாகப் புதுப்பிக்கும்")}</div>`
+  const ago = last ? nowMin() - vMin(last.time) : 0, seen = lv ? Math.max(0, Math.round((Date.now() - new Date(lv.sentAt).getTime()) / 1000)) : null;
+  const VN = { issue: ["ticket screen", "டிக்கெட் திரை"], home: ["home screen", "முகப்புத் திரை"], insp: ["inspection report", "பரிசோதனை அறிக்கை"], report: ["print report", "அறிக்கை அச்சிடு"], settings: ["settings", "அமைப்புகள்"], day: ["close the day", "நாளை முடி"], close: ["close trip", "டிரிப்பை முடி"], start: ["start a trip", "டிரிப் தொடங்கு"], duty: ["start duty", "பணி தொடங்கு"], checker: ["inspection report", "பரிசோதனை அறிக்கை"], printer: ["printer settings", "பிரிண்டர் அமைப்பு"] };
+  const on = lv && lv.view !== "issue" ? ` · <b>${vL("now on", "இப்போது")} ${vL(...(VN[lv.view] || [lv.view, lv.view]))}</b>` : "";
+  return topBar(`${vL("Watching", "பார்க்கிறீர்கள்")} · ${plate} · ${vL("Trip", "டிரிப்")} ${lv?.trip || t.trip}`, `${who} · ${vL("in bus", "பேருந்தில்")} ${inBus}`, back)
+    + `<div class="watchbar" role="status">${vL("View only", "பார்வை மட்டும்")}${on} · ${lv ? vL(`live, ${seen < 60 ? seen + " s" : Math.round(seen / 60) + " min"} ago`, `நேரலை, ${seen < 60 ? seen + " வி." : Math.round(seen / 60) + " நிமி."} முன்`) : last ? vL(`last ticket ${last.time} (${ago} min ago)`, `கடைசி டிக்கெட் ${last.time} (${ago} நிமி. முன்)`) : vL("no ticket yet", "இன்னும் டிக்கெட் இல்லை")}</div>`
     + `<main class="watch" inert>${html}</main>`;
 }
 /* ================= reports =================
@@ -1767,6 +1780,23 @@ async function checkMsgs() {
     <button type="button" class="big" data-ok style="width:100%;margin-top:10px">${L("OK, read", "சரி, படித்தேன்")}</button>`, (d, close) => {
     d.querySelector("[data-ok]").onclick = async () => { S._seen.push(m.id); await kvSet("msgSeen", S._seen.slice(-100)); ckLog("Read message", m.id, "msg"); close(); S._msgOpen = false; setTimeout(checkMsgs, 400); };
   }, () => { S._msgOpen = false; });
+}
+// The live screen: while on duty the machine keeps one record per bus of what its ticket screen shows right now (the stop
+// it is at, the stop tapped, the passengers being counted, the payment, the screen open), sent a second after each change.
+// Watch screen (viewers and admins) draws from it, so it follows the conductor between tickets too. Not in training.
+let liveT = 0, liveLast = "";
+function liveSend() {
+  if (!S.acc?.conductor || S.train || !S.db) return;
+  const d = S.duty, on = !!(d && onDuty()), dn = d?.dn || 1;
+  const st = on ? { id: d.busId, busId: d.busId, date: d.date, dn, trip: d.trip, idle: !!d.idle, tripId: dn > 1 ? `${d.busId}_${d.date}_d${dn}t${d.trip}` : `${d.busId}_${d.date}_${d.trip}`, routeId: d.routeId, dir: d.dir, at: d.at,
+    to: S.to ?? null, cnt: S.cnt || ZERO(), pay: S.pay || "Cash", passType: S.passType || "", view: S.view || "home" } : null;
+  const key = JSON.stringify(st); if (key === liveLast) return;
+  if (!st && !liveLast) return;
+  liveLast = key; clearTimeout(liveT);
+  const bus = st?.busId || JSON.parse(S._liveBus || "null");
+  if (st) S._liveBus = JSON.stringify(st.busId);
+  if (!bus) return;
+  liveT = setTimeout(() => queue({ key: "live:" + bus, op: "set", coll: "ticketLive", id: bus, data: { ...(st || { id: bus, busId: bus, off: true }), byAcct: tripAcct(), machine: S.machine.id, sentAt: nowISO() } }, true).catch(() => {}), 1000);
 }
 // Lock to the app (Android app only): the machine stays in this app; only the admin's unlock PIN lets it out.
 function lockApp() { try { if (APP?.lock && S.acc?.conductor && !S._unlocked && !S._lockAsked) { S._lockAsked = true; APP.lock(); } } catch {} } // once each time the app opens
