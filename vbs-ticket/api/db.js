@@ -63,6 +63,19 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true, ver: Number(r[0].ver) });
     }
 
+    // Admins: an office message in English, turned into Tamil by Google Translate (key GOOGLE_TRANSLATE_KEY in Vercel).
+    // The admin checks the Tamil before sending. Without the key the admin types the Tamil.
+    if (op === "translate") {
+      if (!me.access?.admin) return fail(res, 403, "permission_denied", "Only an admin can send messages.");
+      const key = process.env.GOOGLE_TRANSLATE_KEY || "", text = String(b.text || "").slice(0, 300).trim();
+      if (!key) return fail(res, 501, "no_key", "Automatic translation is not set up.");
+      if (!text) return fail(res, 400, "bad_request", "Type the message first.");
+      const r = await fetch("https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: text, source: "en", target: "ta", format: "text" }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { console.error("translate", r.status, j?.error?.message); return fail(res, 502, "translate_failed", "Google Translate did not answer (" + r.status + ")."); }
+      return send(res, 200, { ta: j?.data?.translations?.[0]?.translatedText || "" });
+    }
+
     // Admins: start fresh. Every trip (and its tickets) goes to the recycle bin and is deleted; the machines then clear
     // their own copies and number tickets from 1 again (they see the new resetAt in the settings).
     if (op === "resetTickets") {
