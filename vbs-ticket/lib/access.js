@@ -67,5 +67,11 @@ export function canWrite(a, me, op, coll, id, prev, next) {
     if (!a.conductor || op === "delete" || next?.byAcct !== me.id) return no;
     return !prev || same(prev, next) ? "" : no;
   }
+  // The live screen of a bus's machine (one record per bus): the conductor's machine writes it, viewers and admins read it.
+  if (coll === "ticketLive") {
+    if (a.admin) return "";
+    if (!a.conductor || op === "delete" || next?.byAcct !== me.id || next?.busId !== id) return no;
+    return "";
+  }
   return no; // anything new is not allowed until a rule is added here
 }
