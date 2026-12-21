@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21v">
+<meta name="app-ver" content="2026-12-21w">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -127,6 +127,7 @@ table.t.nw th,table.t.nw td{white-space:nowrap}table.t.nw td:last-child:not(.n){
 .bar .so[data-a="lang"]{background:#fff;color:#0b0d0f;border-color:#fff;font-weight:700} /* the language switch: white, so it reads as a button */
 .swr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sw{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;font-size:14px;text-align:left}.sw i{width:22px;height:22px;border-radius:6px;background:var(--c);flex:none}.sw[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
 .trainbar{background:#f59e0b;color:#1f1300;font-weight:800;text-align:center;padding:5px 8px;font-size:14px;letter-spacing:.3px}
+.fr.rp{grid-template-columns:auto minmax(0,1fr)}.fr.rp select{padding:0 6px;font-size:15.5px} /* the date list gets the room, so the date and day show whole */
 .rtiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.rtiles .tile{min-height:52px;padding:8px}.rtiles .tile b{font-size:16px}.pv.coll.sm img{max-height:calc(100dvh - 300px)}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -1022,10 +1023,10 @@ function reportHtml() {
     const TT = c.closed;
     if (S.repSel === "trip" && !TT.some(t => t.id === S.repTrip)) S.repTrip = TT.at(-1)?.id;
     const dates = Array.from({ length: repDays() }, (_, i) => shiftDay(today, -i));
-    const dsel = `<label class="fr" for="repDate" style="margin-bottom:6px"><span>${L("Date", "தேதி")}</span><select id="repDate">${dates.map((x, i) => `<option value="${x}"${x === S.repDate ? " selected" : ""}>${dmy(x)} - ${dayName(x)}${i === 0 ? L(" (today)", " (இன்று)") : ""}</option>`).join("")}</select></label>`;
+    const dsel = `<label class="fr rp" for="repDate" style="margin-bottom:6px"><span>${L("Date", "தேதி")}</span><select id="repDate">${dates.map((x, i) => `<option value="${x}"${x === S.repDate ? " selected" : ""}>${dmy(x)} - ${dayName(x)}${i === 0 ? L(" (today)", " (இன்று)") : ""}</option>`).join("")}</select></label>`;
     const tiles = R.length > 1 ? `<div class="rtiles">${R.map(([k, en, ta]) => `<button type="button" class="tile${k === S.repSel ? " pri" : ""}" data-rep="${k}" aria-pressed="${k === S.repSel}"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : en}</b></button>`).join("")}</div>` : "";
     const many = new Set(TT.map(t => t.busId + "|" + (t.dn || 1))).size > 1;
-    const pick = dsel + (S.repSel === "trip" ? (TT.length ? `<label class="fr" for="repTrip" style="margin-bottom:6px"><span>${L("Trip", "டிரிப்")}</span><select id="repTrip">${TT.map(t => `<option value="${esc(t.id)}"${t.id === S.repTrip ? " selected" : ""}>${L("Trip", "டிரிப்")} ${t.trip}${many ? ` · ${esc(busOf(t.busId)?.plate || t.busPlate || "")}${(t.dn || 1) > 1 ? ` · ${L("duty", "டியூட்டி")} ${t.dn}` : ""}` : ""}</option>`).join("")}</select></label>` : `<p class="sub">${L("No closed trips on this day.", "இந்த நாளில் முடிந்த டிரிப் இல்லை.")}</p>`) : "");
+    const pick = dsel + (S.repSel === "trip" ? (TT.length ? `<label class="fr rp" for="repTrip" style="margin-bottom:6px"><span>${L("Trip", "டிரிப்")}</span><select id="repTrip">${TT.map(t => `<option value="${esc(t.id)}"${t.id === S.repTrip ? " selected" : ""}>${L("Trip", "டிரிப்")} ${t.trip}${many ? ` · ${esc(busOf(t.busId)?.plate || t.busPlate || "")}${(t.dn || 1) > 1 ? ` · ${L("duty", "டியூட்டி")} ${t.dn}` : ""}` : ""}</option>`).join("")}</select></label>` : `<p class="sub">${L("No closed trips on this day.", "இந்த நாளில் முடிந்த டிரிப் இல்லை.")}</p>`) : "");
     // The slip fits the screen above the Print button, without scrolling.
     return `${tiles}${pick}<div class="pv coll${tiles || pick ? " sm" : ""}"><img src="${draw(condRepLines()).toDataURL()}" alt="${esc((R.find(([k]) => k === S.repSel) || R[0])[1])}"></div>
       <div class="row" style="margin-top:10px"><button type="button" class="big" style="flex:1" data-a="printcoll">${L("Print", "அச்சிடு")}</button>${S.repSel === "coll" && S.repDate === today ? `<button type="button" class="btn" style="flex:1;min-height:58px" data-a="sendcoll">${L("Send to office", "அலுவலகத்துக்கு அனுப்பு")}</button>` : ""}</div>`;
