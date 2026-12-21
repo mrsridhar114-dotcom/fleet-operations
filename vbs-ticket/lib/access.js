@@ -54,7 +54,15 @@ export function canWrite(a, me, op, coll, id, prev, next) {
   }
   // The inspection log: each tap, PIN try and action on the inspection report, written by the machine. The conductor
   // can only add entries (an entry sent twice is the same entry); only an admin can change or delete them.
+  // A viewer adds only their own entries of what they opened (kind "view").
   if (coll === "inspLog") {
+    if (a.admin) return "";
+    if (a.viewer && op !== "delete" && next?.byAcct === me.id && next?.kind === "view") return !prev || same(prev, next) ? "" : no;
+    if (!a.conductor || op === "delete" || next?.byAcct !== me.id) return no;
+    return !prev || same(prev, next) ? "" : no;
+  }
+  // A bus's day, closed on its machine (Close the day): one record per bus, day and duty, written once.
+  if (coll === "ticketDays") {
     if (a.admin) return "";
     if (!a.conductor || op === "delete" || next?.byAcct !== me.id) return no;
     return !prev || same(prev, next) ? "" : no;
