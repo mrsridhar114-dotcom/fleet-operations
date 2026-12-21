@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21n">
+<meta name="app-ver" content="2026-12-21o">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1446,7 +1446,7 @@ function usersCard() {
     ${U.map(u => `<div class="lg${u.status === "Inactive" ? " void" : ""}"><div class="i"><b>${esc(u.name || "")} · ${esc(u.role)}</b><span>${esc(u.login || u.email || "")}${u.status === "Inactive" ? " · turned off" : ""}</span></div>
       ${u.login ? `<button type="button" class="btn sm" data-upw="${esc(u.id)}">New password</button>` : ""}<button type="button" class="btn sm" data-uon="${esc(u.id)}">${u.status === "Inactive" ? "Turn on" : "Turn off"}</button></div>`).join("") || `<p class="sub">No other users. You are signed in as the owner.</p>`}
     <h3 style="margin-top:6px">Add a user</h3>
-    <div class="grid2"><label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin">User ID<input id="nuLogin" maxlength="20" autocapitalize="characters" placeholder="e.g. RAJAOFFICE"></label>
+    <div class="grid2"><label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin">User ID<input id="nuLogin" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. RAJAOFFICE"></label>
       <label class="f" for="nuRole">Role<select id="nuRole"><option value="Viewer">Viewer · read only</option><option value="Admin">Admin · everything</option></select></label><label class="f" for="nuPw">Starting password<input id="nuPw" type="text" autocomplete="off" maxlength="40" placeholder="6 or more characters"></label></div>
     <p class="sub" style="margin:0">They choose their own password when they first sign in.</p>
     <button type="button" class="btn dark" data-a="uadd">Add user</button><div id="nuMsg"></div></div>`;
@@ -1821,7 +1821,7 @@ document.addEventListener("click", async e => {
     else if (a === "testprint") printCanvas(draw([[S.M.settings.company || "VBS", { size: 30, bold: true, align: "center" }], ["Test print · சோதனை", { size: 24, align: "center", ta: true }], ["", { rule: true }], [new Date().toLocaleString("en-IN"), { size: 20, align: "center" }]]));
     else if (a === "office") { S.view = "office"; paint(); }
     else if (a === "handover") dialog(`<h2>Hand the machine to the admin</h2><p class="sub">The admin signs in here, makes the changes and gives the machine back. Trip ${S.duty.trip} and its tickets stay on this machine.</p>
-      <label class="f" for="hoId">Admin user ID<input id="hoId" autocapitalize="characters" autocomplete="off" maxlength="80"></label><label class="f" for="hoPw">Password<input id="hoPw" type="password" autocomplete="off" maxlength="64"></label><div id="hoMsg"></div>
+      <label class="f" for="hoId">Admin user ID<input id="hoId" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="80"></label><label class="f" for="hoPw">Password<input id="hoPw" type="password" autocomplete="off" maxlength="64"></label><div id="hoMsg"></div>
       <div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Sign in as admin</button></div>`, (d, close) => {
         d.querySelector("[data-x]").onclick = close;
         d.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true; await flush();

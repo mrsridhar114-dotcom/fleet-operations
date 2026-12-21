@@ -158,7 +158,7 @@ html.fo-boot.fo-login body::before{content:none}`;
           <button type="button" class="way" id="foCond"><i aria-hidden="true">🎫</i><span><b>Conductor · நடத்துநர்</b>Enter the PIN and start duty</span></button>
           <button type="button" class="way" id="foAdm"><i aria-hidden="true">🔒</i><span><b>Office</b>Admin or viewer · user ID and password</span></button></div>
         <form novalidate id="foAdmF" hidden><h1 id="foT">Office sign-in</h1><p id="foSub">Enter your user ID and password.</p>
-          <label>User ID<input id="foId" type="text" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80"></label>
+          <label>User ID<input id="foId" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="80"></label>
           <label id="foNameL" hidden>Your name<input id="foName" autocomplete="name" maxlength="80"></label>
           <label>Password<span class="pw"><input id="foPw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64"><button type="button" class="show" id="foShow" aria-label="Show password">Show</button></span></label>
           <label id="foPw2L" hidden>Enter the password again<input id="foPw2" type="password" autocomplete="new-password" autocapitalize="off" maxlength="64"></label>
