@@ -135,8 +135,10 @@ html.fo-boot.fo-login body::before{content:none}`;
     document.body ? add() : document.addEventListener("DOMContentLoaded", add);
     return ui;
   }
-  // The start screen: Conductor (the one PIN the admin set for all conductors), Viewer (user ID the first time on a phone,
-  // then only their own 4-digit PIN) or Admin (user ID and password). The very first time, the admin is set up with the
+  // The start screen: Conductor (the one PIN the admin set for all conductors), Viewer (their own 4-digit PIN) or Admin
+  // (user ID and password). Viewer and Admin show only on an office phone: one opened once with the office link
+  // (vbs-ticket.vercel.app/?office), which the phone then remembers. Machines and conductors' phones see Conductor alone;
+  // pressing the "VBS Ticket" heading for 3 seconds shows the other two there, for that one time. The very first time, the admin is set up with the
   // user ID written in Vercel's OWNER_EMAILS setting.
   function showLogin() {
     document.documentElement.classList.add("fo-login");
@@ -159,12 +161,7 @@ html.fo-boot.fo-login body::before{content:none}`;
           <button type="button" class="way" id="foCond"><i aria-hidden="true">🎫</i><span><b>Conductor · நடத்துநர்</b>Enter the PIN and start duty</span></button>
           <button type="button" class="way" id="foView"><i aria-hidden="true">👁</i><span><b>Viewer · பார்வையாளர்</b>See collections and buses · your own PIN</span></button>
           <button type="button" class="way" id="foAdm"><i aria-hidden="true">🔒</i><span><b>Admin · நிர்வாகி</b>User ID and password</span></button></div>
-        <form novalidate id="foVwF" hidden><h1>Viewer · பார்வையாளர்</h1><p>First time on this phone: enter your user ID. Next time you only enter your PIN.</p>
-          <label>User ID<input id="foVId" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="80"></label>
-          <label class="keep"><input type="checkbox" id="foVKeep" checked>Keep me signed in on this phone</label>
-          <div class="err" id="foVErr" role="alert"></div><button type="submit">Next · enter PIN</button>
-          <p style="font-size:13px">No user ID or PIN yet? Ask the admin.</p>
-          <button type="button" class="lnk" id="foVBack">Back</button></form>
+
         <form novalidate id="foAdmF" hidden><h1 id="foT">Admin sign-in</h1><p id="foSub">Enter your user ID and password.</p>
           <label>User ID<input id="foId" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="80"></label>
           <label id="foNameL" hidden>Your name<input id="foName" autocomplete="name" maxlength="80"></label>
@@ -178,22 +175,24 @@ html.fo-boot.fo-login body::before{content:none}`;
       document.body.appendChild(wrap);
       const $ = id => document.getElementById(id);
       let setup = false;
-      const show = which => { $("foStart").hidden = which !== "start"; $("foAdmF").hidden = which !== "admin"; $("foVwF").hidden = which !== "viewer"; wrap.hidden = which === "pin"; };
-      // Viewer: the user ID is remembered on the phone after the first sign-in, so next time it is the PIN only.
-      const VKEY = "vt-viewer", vMe = () => { try { return JSON.parse(localStorage.getItem(VKEY) || "null"); } catch { return null; } };
-      const viewerPin = (login, name, remember) => {
+      const show = which => { $("foStart").hidden = which !== "start"; $("foAdmF").hidden = which !== "admin"; wrap.hidden = which === "pin"; };
+      const OKEY = "vt-office", officePhone = () => { try { if (/[?&]office\b/.test(location.search)) localStorage.setItem(OKEY, "1"); return localStorage.getItem(OKEY) === "1"; } catch { return false; } };
+      const ways = on => { $("foView").hidden = !on; $("foAdm").hidden = !on; };
+      ways(officePhone() || !st.adminReady);
+      { let tm = 0; const h = $("foStart").querySelector("h1"), up = () => clearTimeout(tm); h.addEventListener("pointerdown", () => { tm = setTimeout(() => ways(true), 3000); }); for (const e of ["pointerup", "pointerleave", "pointercancel"]) h.addEventListener(e, up); h.style.userSelect = "none"; }
+      // Viewer: only their own PIN. The server keeps a log of every viewer sign-in, right or wrong, with this machine's
+      // number and whether it is the POS app.
+      const openViewer = () => {
         show("pin");
-        pinPad({ title: name ? `Welcome back, ${name.split(/\s+/)[0]}` : "Viewer · பார்வையாளர்", sub: "Enter your 4-digit PIN", len: 4,
-          links: [...(name ? [[`Not ${name.split(/\s+/)[0]}? Change viewer`, () => { try { localStorage.removeItem(VKEY); } catch {} document.getElementById("foPin")?.remove(); openViewer(); }]] : []), ["Back", () => { document.getElementById("foPin")?.remove(); show("start"); }]],
+        pinPad({ title: "Viewer · பார்வையாளர்", sub: "Enter your 4-digit PIN", len: 4, links: [["Back", () => { document.getElementById("foPin")?.remove(); show("start"); }]],
           onDone: async (pin, ui) => {
-            try { const r = await api("auth", { action: "viewerpin", login, pin, remember }); try { localStorage.setItem(VKEY, JSON.stringify({ login: r.login || login, name: r.name || "", remember })); } catch {} setLast("viewer"); location.reload(); }
+            const n = new Date(), p2 = x => String(x).padStart(2, "0");
+            let machine = ""; try { machine = localStorage.getItem("vt-mid") || ""; } catch {}
+            try { await api("auth", { action: "viewerpin", pin, machine, app: !!window.VBSAndroid, date: `${n.getFullYear()}-${p2(n.getMonth() + 1)}-${p2(n.getDate())}`, time: `${p2(n.getHours())}:${p2(n.getMinutes())}` }); setLast("viewer"); location.reload(); }
             catch (er) { ui.clear(); ui.err(er.message); }
           } });
       };
-      const openViewer = () => { const v = vMe(); if (v?.login) return viewerPin(v.login, v.name, v.remember !== false); show("viewer"); $("foVErr").textContent = ""; setTimeout(() => $("foVId").focus(), 30); };
       $("foView").onclick = openViewer;
-      $("foVBack").onclick = () => show("start");
-      $("foVwF").onsubmit = e => { e.preventDefault(); const login = $("foVId").value.trim(); if (!login) return $("foVErr").textContent = "Enter your user ID."; viewerPin(login, "", $("foVKeep").checked); };
       const setSetup = on => {
         setup = on; $("foNameL").hidden = !on; $("foPw2L").hidden = !on; $("foKeepL").hidden = on; $("foSetup").hidden = on || st.adminReady; $("foHelp").hidden = on;
         $("foT").textContent = on ? "Set up the admin" : "Admin sign-in";
@@ -229,14 +228,14 @@ html.fo-boot.fo-login body::before{content:none}`;
             if (password !== $("foPw2").value) throw new Error("The two passwords don't match.");
             await api("auth", { action: "adminsetup", login, name: $("foName").value, password });
           } else await api("auth", { action: "adminlogin", login, password, remember: $("foKeep").checked });
-          try { localStorage.setItem("fo-admin-id", login); } catch {}
+          try { localStorage.setItem("fo-admin-id", login); if (!window.VBSAndroid) localStorage.setItem(OKEY, "1"); } catch {}
           setLast("admin"); location.reload();
         } catch (er) { $("foErr").textContent = er.message; $("foPw").value = ""; } finally { if ($("foGo")) $("foGo").disabled = false; }
       };
       // The way in used last time opens by itself; Back shows both.
       if (lastWay() === "conductor") return openPin();
-      if (lastWay() === "viewer") return openViewer();
-      if (lastWay() === "admin" && st.adminReady) { $("foAdm").onclick(); return; }
+      if (lastWay() === "viewer" && officePhone()) return openViewer();
+      if (lastWay() === "admin" && st.adminReady && officePhone()) { $("foAdm").onclick(); return; }
       setTimeout(() => $("foCond").focus(), 50);
     };
     document.body ? go() : document.addEventListener("DOMContentLoaded", go);

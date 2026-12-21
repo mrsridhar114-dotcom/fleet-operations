@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21z7">
+<meta name="app-ver" content="2026-12-21z8">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1674,22 +1674,26 @@ function freshCard() {
 // Admins: their own logins for VBS Ticket (user ID and password), separate from Fleet Operations.
 function usersCard() {
   const U = [...(S.M.users || [])].filter(u => u.role === "Admin" || u.role === "Viewer").sort((a, b) => (a.role === b.role ? 0 : a.role === "Admin" ? -1 : 1) || String(a.name).localeCompare(String(b.name)));
-  const V = (S.M.inspLog || []).filter(e => e.kind === "view").sort((a, b) => String(b.at).localeCompare(String(a.at))), seen = id => V.find(e => e.byAcct === id);
+  const V = (S.M.inspLog || []).filter(e => e.kind === "view" || e.kind === "vlogin").sort((a, b) => String(b.at).localeCompare(String(a.at))), seen = id => V.find(e => e.byAcct === id && e.action !== "Wrong viewer PIN");
+  const bad = V.filter(e => e.action === "Wrong viewer PIN" && e.date === todayISO()).length;
   const row = u => { const vw = u.role === "Viewer", ls = vw && seen(u.accountId);
     return `<div class="lg${u.status === "Inactive" ? " void" : ""}"><div class="i"><b>${esc(u.name || "")} · ${esc(u.role)}</b><span>${esc(u.login || u.email || "")}${u.status === "Inactive" ? " · turned off" : ""}${vw ? ` · ${u.pinAt ? `PIN set ${dmy(u.pinAt.slice(0, 10))}` : `<b class="warnt">no PIN yet: can't sign in</b>`}${ls ? ` · last seen ${dmy(ls.date)} ${esc(ls.time)}` : ""}` : ""}</span></div>
       ${vw ? (u.accountId ? `<button type="button" class="btn sm${u.pinAt ? "" : " dark"}" data-uvpin="${esc(u.id)}">${u.pinAt ? "New PIN" : "Set PIN"}</button>` : "") : u.login ? `<button type="button" class="btn sm" data-upw="${esc(u.id)}">New password</button>` : ""}<button type="button" class="btn sm" data-uon="${esc(u.id)}">${u.status === "Inactive" ? "Turn on" : "Turn off"}</button></div>`; };
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Users and viewers</h3>
-    <p class="sub"><b>Admin</b> signs in with a user ID and password and can do everything. <b>Viewer · பார்வையாளர்</b> signs in with their own 4-digit PIN (the user ID only the first time on a phone) and sees collections, buses and the conductors' screens, read only. These are not Fleet Operations logins.</p>
+    <p class="sub"><b>Admin</b> signs in with a user ID and password and can do everything. <b>Viewer · பார்வையாளர்</b> signs in with only their own 4-digit PIN and sees collections, buses and the conductors' screens, read only. These are not Fleet Operations logins.</p>
+    <p class="sub"><b>Viewer and Admin are hidden on the sign-in screen</b> of the machines and of any phone, which show Conductor alone. On an admin's or viewer's own phone, open <b>vbs-ticket.vercel.app/?office</b> once: that phone then shows Viewer and Admin too. Don't share this link with conductors.</p>
     ${U.map(row).join("") || `<p class="sub">No users yet.</p>`}
     <h3 style="margin-top:6px">Add a user</h3>
-    <div class="grid2"><label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin">User ID<input id="nuLogin" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. RAVI2"></label>
-      <label class="f" for="nuRole">Role<select id="nuRole"><option value="Viewer">Viewer · read only</option><option value="Admin">Admin · everything</option></select></label>
+    <div class="grid2"><label class="f" for="nuRole">Role<select id="nuRole"><option value="Viewer">Viewer · read only</option><option value="Admin">Admin · everything</option></select></label>
+      <label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin" id="nuLoginL" hidden>User ID<input id="nuLogin" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. RAVI2"></label>
       <label class="f" for="nuPin" id="nuPinL">4-digit PIN<input id="nuPin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="e.g. 4708"></label>
       <label class="f" for="nuPw" id="nuPwL" hidden>Starting password<input id="nuPw" type="text" autocomplete="off" autocapitalize="off" maxlength="64"></label></div>
-    <p class="sub" style="margin:0">Give the viewer their user ID and PIN in person. An admin chooses their own password at the first sign-in.</p>
+    <p class="sub" style="margin:0">Each viewer's PIN must be different from the other viewers' and from the conductor PIN. Give it to them in person. An admin chooses their own password at the first sign-in.</p>
     <button type="button" class="btn dark" data-a="uadd">Add user</button><div id="nuMsg"></div>
-    <h3 style="margin-top:6px">Viewer access log</h3>
-    ${V.length ? `<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Time</th><th>Viewer</th><th>Opened</th></tr></thead><tbody>${V.slice(0, 30).map(e => `<tr><td>${dmy(e.date)}</td><td>${esc(e.time)}</td><td>${esc(e.byName)}</td><td>${esc(e.action)}${e.detail ? " · " + esc(e.detail) : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">Nothing yet. Each screen a viewer opens shows here.</p>`}</div>`;
+    <h3 style="margin-top:6px">Viewer sign-ins and access log</h3>
+    ${bad ? `<div class="msg bad">${bad} wrong viewer PIN${bad === 1 ? "" : "s"} today. Check the machine or phone in the rows below.</div>` : ""}
+    ${V.length ? `<div class="scroll"><table class="t"><thead><tr><th>Date</th><th>Time</th><th>Viewer</th><th>What</th><th>Where</th></tr></thead><tbody>${V.slice(0, 40).map(e => { const w = e.action === "Wrong viewer PIN";
+      return `<tr${w ? ' style="background:#fbe9e9;color:#8f1d1d;font-weight:700"' : ""}><td>${dmy(e.date)}</td><td>${esc(e.time)}</td><td>${esc(w ? "?" : e.byName)}</td><td>${esc(e.action)}</td><td>${esc(e.kind === "vlogin" ? e.detail : e.detail || "")}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="sub">Nothing yet. Each viewer sign-in, wrong PIN and screen opened shows here.</p>`}</div>`;
 }
 async function api(path, body) {
   const r = await fetch("/api/" + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -2183,12 +2187,12 @@ document.addEventListener("click", async e => {
         try { const r = await api("link", { op: "purge" }); close(); toast(`${r.removed} ticket record${r.removed === 1 ? "" : "s"} removed from Fleet Operations`, 4000); }
         catch (er) { ev.target.disabled = false; d.querySelector("h2").insertAdjacentHTML("afterend", `<div class="msg bad">${esc(er.message)}</div>`); } }; });
     else if (a === "uadd") { const name = $("nuName").value.trim(), login = $("nuLogin").value.trim(), pw = $("nuPw").value, pin = $("nuPin").value.trim(), role = $("nuRole").value === "Admin" ? "Admin" : "Viewer", m = $("nuMsg");
-      if (!name || !login || (role === "Admin" ? !pw : !/^\d{4}$/.test(pin))) { m.innerHTML = `<div class="msg bad">Enter the name, a user ID and ${role === "Admin" ? "a starting password" : "a 4-digit PIN"}.</div>`; return; }
+      if (!name || (role === "Admin" ? !login || !pw : !/^\d{4}$/.test(pin))) { m.innerHTML = `<div class="msg bad">Enter the name and ${role === "Admin" ? "a user ID and a starting password" : "a 4-digit PIN"}.</div>`; return; }
       b.disabled = true;
-      try { const r = await api("auth", role === "Admin" ? { action: "idset", login, name, password: pw } : { action: "viewerset", login, name, pin });
+      try { const r = await api("auth", role === "Admin" ? { action: "idset", login, name, password: pw } : { action: "viewerset", name, pin });
         const old = (S.M.users || []).find(u => u.accountId === r.id), id = old?.id || "u" + uid();
         await S.db.collection("appUsers").doc(id).set({ ...(old || {}), id, name, login: r.login, role, status: "Active", accountId: r.id, ...(role === "Viewer" ? { pinAt: nowISO() } : {}) });
-        toast(`${name} can sign in as ${role === "Admin" ? "admin" : "viewer"} with ${r.login}`, 4000); paint(); }
+        toast(role === "Admin" ? `${name} can sign in as admin with ${r.login}` : `${name} can sign in as viewer with their PIN`, 4000); paint(); }
       catch (er) { b.disabled = false; m.innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } }
     else if (a === "inbustoggle") { if (!S.acc?.admin) return; const on = S.M.settings?.showInBus !== false; b.disabled = true; try { await saveSettings({ showInBus: !on }); toast(on ? "Passengers in bus is now hidden from the conductor." : "Passengers in bus is now shown to the conductor."); paint(); } finally { b.disabled = false; } }
     else if (a === "trainon") trainOn();
@@ -2370,7 +2374,7 @@ document.addEventListener("change", async e => {
   if (t.id === "tsFrom" || t.id === "tsDir") { S.duty.nextFrom = +$("tsFrom").value; S.duty.nextDir = +$("tsDir").value; paint(); return; }
   if (t.id === "vcDay") { S.viewer.day = t.value || todayISO(); paint(); return; }
   if (t.id === "vcVs") { S.viewer.vs = t.value; paint(); return; }
-  if (t.id === "nuRole") { const v = t.value === "Viewer"; $("nuPwL").hidden = v; $("nuPinL").hidden = !v; return; }
+  if (t.id === "nuRole") { const v = t.value === "Viewer"; $("nuPwL").hidden = v; $("nuLoginL").hidden = v; $("nuPinL").hidden = !v; return; }
   if (/^rp(Kind|Date|Bus|Dn|Trip|Duty)$/.test(t.id)) { const R = repState(), k = { rpKind: "kind", rpDate: "date", rpBus: "bus", rpDn: "dn", rpTrip: "trip", rpDuty: "duty" }[t.id];
     R[k] = t.value || (k === "date" ? todayISO() : k === "kind" ? "live" : ""); if (k === "date" || k === "bus") { R.dn = ""; R.trip = ""; R.duty = ""; } if (k === "dn") R.trip = ""; paint(); return; }
   if (t.id === "ofDate") { S.office.date = t.value || todayISO(); paint(); }
@@ -2382,6 +2386,7 @@ document.addEventListener("change", async e => {
 /* ================= start ================= */
 async function boot() {
   S.machine = await kvGet("machine", null);
+  setTimeout(() => { try { localStorage.setItem("vt-mid", S.machine?.id || ""); } catch {} }, 0); // the sign-in screen sends it with a viewer PIN (viewer sign-in log)
   if (!S.machine) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; S.machine = { id: [...crypto.getRandomValues(new Uint8Array(4))].map(x => A[x % A.length]).join(""), seq: 0 }; await kvSet("machine", S.machine); }
   applyReset(); // the office may have started fresh while this machine was away
   if (APP) { const p = await kvGet("appPrinter", null); if (p?.address) { PR.ch = { app: true }; PR.name = p.name; } }
