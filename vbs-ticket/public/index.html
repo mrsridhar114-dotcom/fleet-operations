@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21z9">
+<meta name="app-ver" content="2026-12-21za">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -151,6 +151,10 @@ table.t.nw th,table.t.nw td{white-space:nowrap}table.t.nw td:last-child:not(.n){
 .vsel{display:flex;flex-direction:column;gap:8px}.vsel select{width:100%}
 .vchips{display:flex;gap:6px;flex-wrap:wrap}.vchips button{height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:13.5px}.vchips button[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:#fff}
 table.vt{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border-radius:14px}table.vt th,table.vt td{padding:10px 8px;border-bottom:1px solid #e3e8ec;text-align:left}table.vt .n{text-align:right}table.vt tfoot th,table.vt tfoot td{font-weight:800;border-bottom:0;background:var(--soft)}
+table.vcoll small{display:block;font-size:11.5px;color:var(--mut);font-weight:500}table.vcoll tbody th{font-size:14px}
+table.vcoll tr.vrun th,table.vcoll tr.vrun td{background:#FFF4CC}table.vcoll tr.vrun small{color:#7a5300;font-weight:700}.vkey{display:inline-block;width:14px;height:14px;border-radius:3px;background:#FFF4CC;border:1px solid #E8C48A;vertical-align:-2px}
+.vtrip .insp{border-top:1px solid var(--line);padding-top:8px}.vtrip .insp h3{font-size:15px;margin:0 0 6px}
+.vnav button{font-size:11px}
 .watchbar{background:#1f2a33;color:#fff;font-weight:700;text-align:center;padding:6px 8px;font-size:13.5px}.watch{opacity:.97}
 .wstrip{background:#FAEEDA;color:#633806;font-weight:800;text-align:center;padding:5px 8px;font-size:14px}.wstrip.red{background:#b91c1c;color:#fff}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -1226,9 +1230,9 @@ function officeHtml() {
    conductor hands over), Compare (by bus, route or conductor against an earlier day) and Alerts. Tabs at the bottom; the
    தமிழ் switch at the top. What the viewer opens goes to the viewer access log (Office › Settings › Viewers). */
 const vL = (en, ta) => S.ta ? ta : en;
-const VTABS = [["today", "Today", "இன்று"], ["live", "Live", "நேரலை"], ["cash", "Cash", "பணம்"], ["compare", "Compare", "ஒப்பீடு"], ["alerts", "Alerts", "எச்சரிக்கை"]];
+const VTABS = [["today", "Today", "இன்று"], ["live", "Live", "நேரலை"], ["cash", "Cash", "பணம்"], ["compare", "Compare", "ஒப்பீடு"], ["alerts", "Alerts", "எச்சரிக்கை"], ["reports", "Reports", "அறிக்கை"]];
 const VICON = { today: '<path d="M4 5h16v15H4z"/><path d="M4 10h16M9 3v4M15 3v4"/>', live: '<circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
-  cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', compare: '<path d="M5 20V10M12 20V4M19 20v-7"/>', alerts: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>' };
+  cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', compare: '<path d="M5 20V10M12 20V4M19 20v-7"/>', reports: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', alerts: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>' };
 const vIco = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VICON[k]}</svg>`;
 const tripsOn = date => (S.M.trips || []).filter(t => t.date === date);
 const vMin = t => { const [h, m] = String(t || "0:0").split(":").map(Number); return h * 60 + m; };
@@ -1263,39 +1267,69 @@ function vAlerts() {
 }
 const vUrgent = () => vAlerts().filter(a => a.tone === "warn").length;
 function viewerHtml() {
-  const v = S.viewer ||= { tab: "today", by: "bus", vs: "prev", day: todayISO(), af: "all" };
+  const v = S.viewer ||= { tab: "today", by: "bus", vs: "prev", day: todayISO(), af: "all", tday: todayISO() };
   if (v.tab !== v._logged) { v._logged = v.tab; const t = VTABS.find(x => x[0] === v.tab); ckLog("Opened " + (t ? t[1] : v.tab === "share" ? "Collection report" : "Reports"), "", "view"); }
   if (S.watch) return watchHtml();
   const nU = vUrgent(), nav = `<nav class="vnav" aria-label="${vL("Viewer screens", "பார்வையாளர் திரைகள்")}">${VTABS.map(([k, en, ta]) => `<button type="button" data-vtab="${k}" aria-current="${v.tab === k ? "page" : "false"}"${S.ta ? ' class="ta"' : ""}>${vIco(k)}<span>${vL(en, ta)}</span>${k === "alerts" && nU ? `<i>${nU}</i>` : ""}</button>`).join("")}</nav>`;
   const body = v.tab === "live" ? vLive() : v.tab === "cash" ? vCash() : v.tab === "compare" ? vCompare() : v.tab === "alerts" ? vAlertsHtml() : v.tab === "share" ? vShare() : v.tab === "reports" ? reportsHtml() : vToday();
-  const title = { today: vL(`Today · ${dmy(todayISO())}`, `இன்று · ${dmy(todayISO())}`), live: vL("Live · running now", "நேரலை · இப்போது ஓடுபவை"), cash: vL("Day closing · cash", "நாள் முடிவு · பணம்"), compare: vL("Compare", "ஒப்பீடு"), alerts: vL("Alerts", "எச்சரிக்கைகள்"), share: vL("Collection report", "வசூல் அறிக்கை"), reports: vL("Reports", "அறிக்கைகள்") }[v.tab] || "VBS Ticket";
+  const title = { today: vL("Today", "இன்று"), live: vL("Live · running now", "நேரலை · இப்போது ஓடுபவை"), cash: vL("Day closing · cash", "நாள் முடிவு · பணம்"), compare: vL("Compare", "ஒப்பீடு"), alerts: vL("Alerts", "எச்சரிக்கைகள்"), share: vL("Collection report", "வசூல் அறிக்கை"), reports: vL("Reports", "அறிக்கைகள்") }[v.tab] || "VBS Ticket";
   return topBar(title, `${esc(S.me?.name || "")} · ${vL("Viewer", "பார்வையாளர்")} · ${vL("updated", "புதுப்பிப்பு")} ${hm(new Date())}`, SIGNOUT()) + `<main class="vmain">${body}</main>${nav}`;
 }
 const vKv = (l, val) => `<div><span>${l}</span><b>${val}</b></div>`;
 function vToday() {
-  const B = busDay(todayISO()), K = B.flatMap(b => b.K), x = tripTot(K), y = tripTot(tripsOn(shiftDay(todayISO(), -1)).flatMap(expandTrip).filter(k => vMin(k.time) <= nowMin()));
-  const amt = x.cash + x.upi, prev = y.cash + y.upi, d = amt - prev, run = B.filter(b => b.st === "run").length, closed = B.filter(b => b.st === "closed").length, none = B.filter(b => b.st === "none").length;
-  const A = vAlerts().filter(a => a.tone === "warn");
-  return `<section class="card vbig"><div class="vrow"><span class="vlab">${vL("COLLECTION TODAY", "இன்றைய வசூல்")}</span>${prev ? `<span class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${rs(Math.abs(d))} (${d >= 0 ? "+" : "−"}${Math.round(Math.abs(d) / prev * 100)}%) ${vL("vs yesterday", "நேற்றை விட")}</span>` : ""}</div>
-    <div class="vamt">${rs(amt)}</div><div class="kv">${vKv(vL("Cash", "பணம்"), rs(x.cash))}${vKv("UPI", rs(x.upi))}${vKv(vL("Tickets", "டிக்கெட்டுகள்"), x.n)}${vKv(vL("Passengers", "பயணிகள்"), x.pax)}</div></section>
-  <section class="card"><span class="vlab">${vL("BUSES", "பேருந்துகள்")} · ${B.length}</span><div class="vstat"><div class="on"><b>${run}</b><span>${vL("Running", "ஓடுகிறது")}</span></div><div><b>${closed}</b><span>${vL("Day closed", "நாள் முடிந்தது")}</span></div><div><b>${none}</b><span>${vL("Not started", "தொடங்கவில்லை")}</span></div></div></section>
-  ${A.length ? `<section class="vwarn"><b>${A.length} ${vL("need attention", "கவனிக்க வேண்டியவை")}</b>${A.slice(0, 3).map(a => `<span>${a.sub.split(" · ")[0]} · ${a.title}</span>`).join("")}<button type="button" class="btn sm" data-vtab="alerts">${vL("See alerts", "எச்சரிக்கைகளைப் பார்")}</button></section>` : ""}
-  <div class="vbtns"><button type="button" class="big" data-vtab="share">${vL("Share collection report", "வசூல் அறிக்கையைப் பகிர்")}</button><button type="button" class="btn" data-vtab="reports">${vL("All reports", "அனைத்து அறிக்கைகள்")}</button></div>`;
+  const v = S.viewer, date = v.tday || todayISO(), B = busDay(date).filter(b => b.T.length), x = tripTot(B.flatMap(b => b.K)), days = [...Array(31).keys()].map(k => shiftDay(todayISO(), -k));
+  const rows = B.flatMap(b => [...b.T].sort((p, q) => (p.dn || 1) - (q.dn || 1) || p.trip - q.trip).map(t => { const y = tripTot(expandTrip(t)), run = t.status !== "closed";
+    return `<tr${run ? ' class="vrun"' : ""}><th scope="row">${esc(b.plate)}<small>${esc(t.routeName || "")}</small></th><td class="n">${t.trip}${run ? `<small>${vL("running", "ஓடுகிறது")}</small>` : ""}</td><td class="n">${y.n}</td><td class="n">${y.pax}</td><td class="n">${rs(y.cash + y.upi)}</td></tr>`; }));
+  return `<label class="f" for="vtDay">${vL("Date", "தேதி")}<select id="vtDay">${days.map(d => `<option value="${d}"${d === date ? " selected" : ""}>${dmy(d)} - ${dayName(d)}${d === todayISO() ? vL(" (today)", " (இன்று)") : ""}</option>`).join("")}</select></label>
+  <section class="card vbig"><span class="vlab">${vL("TOTAL COLLECTION", "மொத்த வசூல்")} · ${dmy(date)}</span><div class="vamt">${rs(x.cash + x.upi)}</div>
+    <div class="kv">${vKv(vL("Cash", "பணம்"), rs(x.cash))}${vKv("UPI", rs(x.upi))}${vKv(vL("Tickets", "டிக்கெட்டுகள்"), x.n)}${vKv(vL("Passengers", "பயணிகள்"), x.pax)}</div></section>
+  <section class="card" style="padding:0"><h3 style="margin:12px 12px 6px">${vL("Collection report", "வசூல் அறிக்கை")}</h3>
+    ${rows.length ? `<table class="t vt vcoll"><thead><tr><th scope="col" style="width:38%">${vL("Bus", "பேருந்து")}</th><th scope="col" class="n" style="width:14%">${vL("Trip", "டிரிப்")}</th><th scope="col" class="n" style="width:14%">${vL("Tkts", "டிக்.")}</th><th scope="col" class="n" style="width:14%">${vL("Pax", "பயணி")}</th><th scope="col" class="n" style="width:20%">${vL("Amount", "தொகை")}</th></tr></thead>
+    <tbody>${rows.join("")}</tbody><tfoot><tr><th scope="row">${vL("Total", "மொத்தம்")}</th><td class="n"><br></td><td class="n">${x.n}</td><td class="n">${x.pax}</td><td class="n">${rs(x.cash + x.upi)}</td></tr></tfoot></table>
+    ${B.some(b => b.run) ? `<p class="sub" style="margin:8px 12px 12px"><span class="vkey"></span> ${vL("Running trip: its amount so far.", "ஓடும் டிரிப்: இதுவரை உள்ள தொகை.")}</p>` : ""}` : `<p class="sub" style="margin:0 12px 12px">${vL("No tickets on this day.", "இந்த நாளில் டிக்கெட் இல்லை.")}</p>`}</section>
+  ${rows.length ? `<button type="button" class="big" data-vtab="share">${vL("Share collection report", "வசூல் அறிக்கையைப் பகிர்")}</button>` : ""}`;
 }
+// A running trip as the machine has it now (its live screen when fresh, else the last ticket that reached the office):
+// sets the machine's state for a moment so the ticket and inspection screens can be drawn read only.
+function asTrip(t0, fn) {
+  const bus = t0?.busId, lv = bus && (S.M.live || []).find(x => x.busId === bus && x.date === todayISO() && !x.off && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000 && (!t0.id || x.tripId === t0.id || t0.status === "closed" ? true : x.tripId === t0.id));
+  const t = lv ? (S.M.trips || []).find(x => x.id === lv.tripId) || (t0.id === lv.tripId ? t0 : null) : t0, r = routeOf(lv?.routeId || t?.routeId);
+  if (!r) return null;
+  const K = t ? expandTrip(t) : [], last = K.filter(k => !k.void).at(-1), keep = { duty: S.duty, cnt: S.cnt, to: S.to, pay: S.pay, trip: S.trip, passType: S.passType };
+  try {
+    S.trip = K;
+    if (lv) { S.duty = { busId: lv.busId, routeId: lv.routeId, dir: lv.dir || 1, at: lv.at || 0, trip: lv.trip, date: lv.date, conductorName: t?.conductorName || "" }; S.cnt = { ...ZERO(), ...lv.cnt }; S.to = lv.to; S.pay = lv.pay || "Cash"; S.passType = lv.passType || ""; }
+    else { S.duty = { busId: t.busId, routeId: t.routeId, dir: t.dir || 1, at: Number.isInteger(t.at) ? t.at : Math.max(0, r.stops.findIndex(s => s.n === t.atStop)), trip: t.trip, date: t.date, conductorName: t.conductorName || "" };
+      S.cnt = last ? { ...ZERO(), ...last.cnt } : ZERO(); S.to = last && ahead().includes(last.to) ? last.to : null; S.pay = last?.pay || "Cash"; S.passType = last?.passType || ""; }
+    return fn({ t, lv, r, K, last });
+  } finally { Object.assign(S, keep); }
+}
+// The inspection report of a running bus, for the viewer: sections 1 to 4 (no ticket check, no "travelled too far").
+function vInspHtml() {
+  const d = S.duty, r = routeOf(d.routeId), x = tripTot(S.trip), D = inspData(), row = (a, b) => `<div class="ir"><span>${a}</span><b>${b}</b></div>`, h = (n, en, ta) => `<h3>${n} · ${vL(en, ta)}</h3>`;
+  return `<div class="insp">${row(vL("Route", "வழித்தடம்"), esc(r.name))}${row(vL("Bus at", "பேருந்து இருக்கும் இடம்"), `${vL("Stage", "ஸ்டேஜ்")} ${D.P + 1} · ${esc(stopName(r, d.at))}`)}${d.conductorName ? row(vL("Conductor", "நடத்துனர்"), esc(d.conductorName)) : ""}</div>
+    <div class="insp">${h(1, "Passengers in bus now", "பேருந்தில் உள்ள பயணிகள்")}<div class="ibig"><div><span>${vL("In bus", "பயணிகள்")}</span><b class="g">${D.n}</b></div><div><span>${vL("Trip amount so far", "இதுவரை டிரிப் தொகை")}</span><b>${rs(x.cash + x.upi)}</b></div></div>
+      ${row(`${vL("Full", "முழு")} ${D.full} · ${vL("Half", "அரை")} ${D.half} · ${vL("Student", "மாணவர்")} ${D.stu}`, `${vL("Luggage", "லக்கேஜ்")} ${D.lug}`)}</div>
+    <div class="insp">${h(2, "Tickets issued until this stage", "இந்த ஸ்டேஜ் வரை வழங்கிய டிக்கெட்டுகள்")}${row(vL("Tickets", "டிக்கெட்டுகள்"), x.n)}${row(vL("Passengers", "பயணிகள்"), x.pax)}${row("T No", x.n ? `${D.first} – ${D.last}` : "–")}</div>
+    <div class="insp">${h(3, "Stage by stage", "ஸ்டேஜ் வாரியாக")}<table class="itab"><tr><th>${vL("Stage", "ஸ்டேஜ்")}</th><th>${vL("Boarded", "ஏறியவர்")}</th><th>${vL("Got down", "இறங்கியவர்")}</th><th>${vL("In bus", "பேருந்தில்")}</th></tr>
+      ${D.stages.map(g => `<tr${g.i === d.at ? ' class="now"' : ""}><td>${D.o.indexOf(g.i) + 1} ${esc(stopName(r, g.i))}</td><td>${g.on}</td><td>${g.off}</td><td>${g.on - g.off}</td></tr>`).join("")}</table></div>
+    <div class="insp">${h(4, "Get down at the next stage", "அடுத்த ஸ்டேஜில் இறங்குபவர்")}${row(D.next == null ? vL("Last stage", "கடைசி ஸ்டேஜ்") : esc(stopName(r, D.next)), D.nextOff)}</div>`;
+}
+// Its slip: the inspection report slip without the ticket check (the viewer's own phone, or the POS app's printer).
+function vInspCv(t0) { return asTrip(t0, () => { const ck = S._ckN; S._ckN = 0; try { return draw(inspPrintLines()); } finally { S._ckN = ck; } }); }
 function vLive() {
-  const L = tripsOn(todayISO()).filter(t => t.status !== "closed").sort((a, b) => String(a.busPlate).localeCompare(String(b.busPlate)));
-  // a bus on a trip that has no ticket yet: only its live screen says so
-  const N = (S.M.live || []).filter(x => x.date === todayISO() && !x.off && !x.idle && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000 && !L.some(t => t.id === x.tripId));
-  const nt = N.map(x => `<article class="card vtrip"><div class="vrow"><b>${esc(busOf(x.busId)?.plate || x.busId)} · ${vL("Trip", "டிரிப்")} ${x.trip}</b><b>${rs(0)}</b></div><span class="sub">${esc(routeOf(x.routeId)?.name || "")} · ${vL("no ticket yet", "இன்னும் டிக்கெட் இல்லை")}</span>
-    <div class="row"><button type="button" class="btn dark sm" data-watch="bus:${esc(x.busId)}">${vL("Watch screen", "திரையைப் பார்")}</button></div></article>`).join("");
-  if (!L.length && !N.length) return `<div class="card"><h3>${vL("No trips running now", "இப்போது டிரிப் எதுவும் ஓடவில்லை")}</h3><p class="sub">${vL("A trip shows here as soon as its conductor issues the first ticket. It refreshes by itself.", "நடத்துநர் முதல் டிக்கெட் கொடுத்ததும் டிரிப் இங்கே தெரியும். தானாகப் புதுப்பிக்கும்.")}</p></div>`;
-  return L.map(t => { const K = expandTrip(t), y = tripTot(K), last = K.at(-1), ago = last ? nowMin() - vMin(last.time) : 0, late = ago >= 30, open = S.viewer.open === t.id;
-    return `<article class="card vtrip${late ? " late" : ""}"><div class="vrow"><b>${esc(t.busPlate)} · ${vL("Trip", "டிரிப்")} ${t.trip}</b><b>${rs(y.cash + y.upi)}</b></div>
-      <span class="sub">${esc(t.routeName || "")}${t.conductorName ? ` · ${esc(t.conductorName)}` : ""} · ${y.n} ${vL("tickets", "டிக்கெட்")} · ${y.pax} ${vL("pax", "பயணி")}</span>
-      <span>${vL("Now at", "இப்போது")} <b>${esc(t.atStop || "")}</b>${last ? ` · ${vL("last ticket", "கடைசி டிக்கெட்")} ${esc(last.time)} (${ago} ${vL("min ago", "நிமி. முன்")})` : ""}</span>
+  const T = tripsOn(todayISO()).filter(t => t.status !== "closed"), live = (S.M.live || []).filter(x => x.date === todayISO() && !x.off && !x.idle && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000);
+  // one card per bus on a trip: its trip record, or only its live screen when no ticket has reached the office yet
+  const L = [...T.filter(t => !live.some(x => x.busId === t.busId && x.tripId !== t.id)), ...live.filter(x => !T.some(t => t.id === x.tripId)).map(x => ({ id: x.tripId, busId: x.busId, busPlate: busOf(x.busId)?.plate || x.busId, trip: x.trip, routeId: x.routeId, status: "open", _new: true }))]
+    .sort((a, b) => String(a.busPlate).localeCompare(String(b.busPlate)));
+  if (!L.length) return `<div class="card"><h3>${vL("No trips running now", "இப்போது டிரிப் எதுவும் ஓடவில்லை")}</h3><p class="sub">${vL("A bus shows here as soon as its conductor starts a trip. It refreshes by itself.", "நடத்துநர் டிரிப் தொடங்கியதும் பேருந்து இங்கே தெரியும். தானாகப் புதுப்பிக்கும்.")}</p></div>`;
+  return L.map(t0 => asTrip(t0, ({ t, lv, last }) => { const ago = last ? nowMin() - vMin(last.time) : 0, late = last && ago >= 30, id = esc(t0._new ? "bus:" + t0.busId : t0.id), open = S.viewer.open === t0.id, K = S.trip;
+    return `<article class="card vtrip${late ? " late" : ""}"><div class="vrow"><b>${esc(t0.busPlate)} · ${vL("Trip", "டிரிப்")} ${S.duty.trip}</b><span class="sub">${last ? `${vL("last ticket", "கடைசி டிக்கெட்")} ${esc(last.time)} (${ago} ${vL("min ago", "நிமி. முன்")})` : vL("no ticket yet", "இன்னும் டிக்கெட் இல்லை")}</span></div>
       ${late ? `<b class="vlate">${vL(`No ticket for ${ago} min`, `${ago} நிமிடமாக டிக்கெட் இல்லை`)}</b>` : ""}
-      <div class="row"><button type="button" class="btn dark sm" data-watch="${esc(t.id)}">${vL("Watch screen", "திரையைப் பார்")}</button><button type="button" class="btn sm" data-vopen="${esc(t.id)}">${open ? vL("Hide tickets", "டிக்கெட்டுகளை மறை") : vL("Show tickets", "டிக்கெட்டுகளைக் காட்டு")}</button></div>
-      ${open ? inspRows(t) + [...K].reverse().map(k => `<div class="lg${k.void ? " void" : ""}"><div class="i"><b>${esc(String(k.no).split("-").pop())} · ${esc(k.fromName)} → ${esc(k.toName)} · ${rs(k.amt)}</b><span>${esc(k.time)} · ${paxTxt(k.cnt)} · ${esc(k.pay)}${k.void ? ` · Void: ${esc(k.void.reason || "")}` : ""}</span></div></div>`).join("") : ""}</article>`; }).join("") + nt;
+      ${vInspHtml()}
+      <div class="row"><button type="button" class="big" data-vprint="${id}" style="flex:1">${vL("Print", "அச்சிடு")}</button><button type="button" class="btn" data-vview="${id}" style="flex:none;min-width:90px">${ICON.eye} ${vL("View", "பார்")}</button></div>
+      <div class="row"><button type="button" class="btn dark" data-watch="${id}" style="flex:1">${vL("Watch live", "நேரலையில் பார்")}</button>${t && K.length ? `<button type="button" class="btn" data-vopen="${esc(t0.id)}" style="flex:1">${open ? vL("Hide tickets", "டிக்கெட்டுகளை மறை") : vL("Ticket list", "டிக்கெட் பட்டியல்")}</button>` : ""}</div>
+      ${open ? [...K].reverse().map(k => `<div class="lg${k.void ? " void" : ""}"><div class="i"><b>${esc(String(k.no).split("-").pop())} · ${esc(k.fromName)} → ${esc(k.toName)} · ${rs(k.amt)}</b><span>${esc(k.time)} · ${paxTxt(k.cnt)} · ${esc(k.pay)}${k.void ? ` · Void: ${esc(k.void.reason || "")}` : ""}</span></div></div>`).join("") : ""}</article>`; }) || "").join("");
 }
 function vCash() {
   const B = busDay(todayISO()).filter(b => b.st !== "none" || b.K.length), cash = B.reduce((a, b) => a + b.x.cash, 0), C = B.filter(b => b.st === "closed"), ready = C.reduce((a, b) => a + b.x.cash, 0);
@@ -1327,11 +1361,12 @@ function vAlertsHtml() {
 }
 // The collection report of all buses for today, as a picture to save or share on WhatsApp.
 function vReportCv() {
-  const B = busDay(todayISO()).filter(b => b.K.length), K = B.flatMap(b => b.K), x = tripTot(K), m = v => String(Math.round(v || 0)), L = vL, ta = !!S.ta;
+  const date = S.viewer?.tday || todayISO(), B = busDay(date).filter(b => b.K.length), K = B.flatMap(b => b.K), x = tripTot(K), m = v => String(Math.round(v || 0)), L = vL, ta = !!S.ta;
   return draw([[L("COLLECTION REPORT", "வசூல் அறிக்கை"), { size: 22, bold: true, align: "center", ta }], [`${S.M.settings?.company || "VBS"} · ${L("all buses", "அனைத்துப் பேருந்துகள்")}`, { size: 17, align: "center", ta }],
-    ["", { pair: [L("DATE", "தேதி"), `${dmy(todayISO())} - ${dayName(todayISO())}`], size: 17, ta }], ["", { pair: [L("UNTIL", "வரை"), hm(new Date())], size: 17, ta }], ["", { rule: true }],
+    ["", { pair: [L("DATE", "தேதி"), `${dmy(date)} - ${dayName(date)}`], size: 17, ta }], ...(date === todayISO() ? [["", { pair: [L("UNTIL", "வரை"), hm(new Date())], size: 17, ta }]] : []), ["", { rule: true }],
     ["", { cols: [[L("BUS", "பேருந்து")], [L("TKTS", "டிக்கெட்"), { align: "center" }], [L("AMOUNT", "தொகை"), { align: "right" }]], size: 16, bold: true, ta, w: [0.5, 0.2, 0.3] }],
-    ...B.map(b => ["", { cols: [[b.plate], [String(b.x.n), { align: "center" }], [m(b.x.cash + b.x.upi), { align: "right" }]], size: 18, w: [0.5, 0.2, 0.3] }]),
+    ...B.map(b => ["", { cols: [[b.plate + (b.run ? " *" : "")], [String(b.x.n), { align: "center" }], [m(b.x.cash + b.x.upi), { align: "right" }]], size: 18, w: [0.5, 0.2, 0.3] }]),
+    ...(B.some(b => b.run) ? [[L("* trip running: amount so far", "* ஓடும் டிரிப்: இதுவரை உள்ள தொகை"), { size: 15, ta }]] : []),
     ["", { rule: true }], ["", { pair: [L("PASSENGERS", "பயணிகள்"), String(x.pax)], size: 17, ta }], ["", { pair: [L("TICKETS", "டிக்கெட்டுகள்"), String(x.n)], size: 17, ta }],
     ["", { pair: [L("TOTAL", "மொத்தம்"), m(x.cash + x.upi)], size: 26, bold: true, ta }], ["", { cols: [[L("CASH ", "பணம் ") + m(x.cash)], ["UPI " + m(x.upi), { align: "right" }]], size: 17, ta }]]);
 }
@@ -1344,29 +1379,20 @@ function vShare() {
 // Watch the conductor's screen: the ticket screen of a running trip, drawn as the machine shows it now (the stop it is
 // at, the last ticket's stop, passengers and amount), with every button switched off. Viewers and admins only.
 function watchHtml() {
-  const t0 = (S.M.trips || []).find(x => x.id === S.watch), app = $("app"), bus = String(S.watch).startsWith("bus:") ? S.watch.slice(4) : t0?.busId;
-  const lv = bus && (S.M.live || []).find(x => x.busId === bus && x.date === todayISO() && !x.off && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000);
-  const t = lv ? (S.M.trips || []).find(x => x.id === lv.tripId) : t0, r = routeOf(lv?.routeId || t?.routeId);
-  const back = `<button type="button" class="so" data-a="unwatch">‹ ${vL("Back", "பின்செல்")}</button>`;
-  const plate = esc(t0?.busPlate || t?.busPlate || busOf(bus)?.plate || ""), who = esc(t?.conductorName || t0?.conductorName || "");
-  if (!r || (!lv && (!t || t.status === "closed"))) return topBar(vL("Watch screen", "திரையைப் பார்"), plate, back) + `<main><div class="card"><h3>${vL("This bus is not on a trip now", "இந்தப் பேருந்து இப்போது டிரிப்பில் இல்லை")}</h3><p class="sub">${t0?.status === "closed" ? vL("The conductor closed the trip.", "நடத்துநர் டிரிப்பை முடித்தார்.") : ""}</p></div></main>`;
-  if (lv?.idle) return topBar(`${vL("Watching", "பார்க்கிறீர்கள்")} · ${plate}`, who, back) + `<div class="watchbar" role="status">${vL("View only", "பார்வை மட்டும்")} · ${vL("updates by itself", "தானாகப் புதுப்பிக்கும்")}</div><main><div class="card"><h3>${vL(`Between trips · trip ${lv.trip} closed`, `டிரிப்களுக்கு இடையில் · டிரிப் ${lv.trip} முடிந்தது`)}</h3><p class="sub">${vL("The screen shows here again when the conductor starts the next trip.", "நடத்துநர் அடுத்த டிரிப்பைத் தொடங்கியதும் திரை மீண்டும் இங்கே தெரியும்.")}</p></div></main>`;
-  const K = t ? expandTrip(t) : [], last = K.filter(k => !k.void).at(-1), keep = { duty: S.duty, cnt: S.cnt, to: S.to, pay: S.pay, trip: S.trip, passType: S.passType };
-  let html = "", inBus = 0;
-  try {
-    S.trip = K;
-    if (lv) { S.duty = { busId: lv.busId, routeId: lv.routeId, dir: lv.dir || 1, at: lv.at || 0, trip: lv.trip, date: lv.date }; S.cnt = { ...ZERO(), ...lv.cnt }; S.to = lv.to; S.pay = lv.pay || "Cash"; S.passType = lv.passType || ""; }
-    else { S.duty = { busId: t.busId, routeId: t.routeId, dir: t.dir || 1, at: Number.isInteger(t.at) ? t.at : Math.max(0, r.stops.findIndex(s => s.n === t.atStop)), trip: t.trip, date: t.date };
-      S.cnt = last ? { ...ZERO(), ...last.cnt } : ZERO(); S.to = last && ahead().includes(last.to) ? last.to : null; S.pay = last?.pay || "Cash"; S.passType = last?.passType || ""; }
-    inBus = inspData().n; html = issueHtml(r);
-  } finally { Object.assign(S, keep); }
+  const W = String(S.watch), bus = W.startsWith("bus:") ? W.slice(4) : (S.M.trips || []).find(x => x.id === W)?.busId, app = $("app");
+  const t0 = W.startsWith("bus:") ? { busId: bus, status: "open" } : (S.M.trips || []).find(x => x.id === W);
+  const back = `<button type="button" class="so" data-a="unwatch">‹ ${vL("Back", "பின்செல்")}</button>`, plate = esc(busOf(bus)?.plate || t0?.busPlate || "");
+  const lv0 = bus && (S.M.live || []).find(x => x.busId === bus && x.date === todayISO() && !x.off && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000);
+  if (lv0?.idle) return topBar(`${vL("Watching", "பார்க்கிறீர்கள்")} · ${plate}`, "", back) + `<div class="watchbar" role="status">${vL("View only", "பார்வை மட்டும்")} · ${vL("updates by itself", "தானாகப் புதுப்பிக்கும்")}</div><main><div class="card"><h3>${vL(`Between trips · trip ${lv0.trip} closed`, `டிரிப்களுக்கு இடையில் · டிரிப் ${lv0.trip} முடிந்தது`)}</h3><p class="sub">${vL("The screen shows here again when the conductor starts the next trip.", "நடத்துநர் அடுத்த டிரிப்பைத் தொடங்கியதும் திரை மீண்டும் இங்கே தெரியும்.")}</p></div></main>`;
+  const out = t0 && (lv0 || t0.status !== "closed") ? asTrip(t0, ({ t, lv, r, last }) => ({ html: issueHtml(r), inBus: inspData().n, trip: S.duty.trip, who: esc(t?.conductorName || ""), lv, last })) : null;
+  if (!out) return topBar(vL("Watch screen", "திரையைப் பார்"), plate, back) + `<main><div class="card"><h3>${vL("This bus is not on a trip now", "இந்தப் பேருந்து இப்போது டிரிப்பில் இல்லை")}</h3><p class="sub">${t0?.status === "closed" ? vL("The conductor closed the trip.", "நடத்துநர் டிரிப்பை முடித்தார்.") : ""}</p></div></main>`;
   app.classList.add("fit");
-  const ago = last ? nowMin() - vMin(last.time) : 0, seen = lv ? Math.max(0, Math.round((Date.now() - new Date(lv.sentAt).getTime()) / 1000)) : null;
+  const { lv, last } = out, ago = last ? nowMin() - vMin(last.time) : 0, seen = lv ? Math.max(0, Math.round((Date.now() - new Date(lv.sentAt).getTime()) / 1000)) : null;
   const VN = { issue: ["ticket screen", "டிக்கெட் திரை"], home: ["home screen", "முகப்புத் திரை"], insp: ["inspection report", "பரிசோதனை அறிக்கை"], report: ["print report", "அறிக்கை அச்சிடு"], settings: ["settings", "அமைப்புகள்"], day: ["close the day", "நாளை முடி"], close: ["close trip", "டிரிப்பை முடி"], start: ["start a trip", "டிரிப் தொடங்கு"], duty: ["start duty", "பணி தொடங்கு"], checker: ["inspection report", "பரிசோதனை அறிக்கை"], printer: ["printer settings", "பிரிண்டர் அமைப்பு"] };
   const on = lv && lv.view !== "issue" ? ` · <b>${vL("now on", "இப்போது")} ${vL(...(VN[lv.view] || [lv.view, lv.view]))}</b>` : "";
-  return topBar(`${vL("Watching", "பார்க்கிறீர்கள்")} · ${plate} · ${vL("Trip", "டிரிப்")} ${lv?.trip || t.trip}`, `${who} · ${vL("in bus", "பேருந்தில்")} ${inBus}`, back)
+  return topBar(`${vL("Watching", "பார்க்கிறீர்கள்")} · ${plate} · ${vL("Trip", "டிரிப்")} ${out.trip}`, `${out.who} · ${vL("in bus", "பேருந்தில்")} ${out.inBus}`, back)
     + `<div class="watchbar" role="status">${vL("View only", "பார்வை மட்டும்")}${on} · ${lv ? vL(`live, ${seen < 60 ? seen + " s" : Math.round(seen / 60) + " min"} ago`, `நேரலை, ${seen < 60 ? seen + " வி." : Math.round(seen / 60) + " நிமி."} முன்`) : last ? vL(`last ticket ${last.time} (${ago} min ago)`, `கடைசி டிக்கெட் ${last.time} (${ago} நிமி. முன்)`) : vL("no ticket yet", "இன்னும் டிக்கெட் இல்லை")}</div>`
-    + `<main class="watch" inert>${html}</main>`;
+    + `<main class="watch" inert>${out.html}</main>`;
 }
 /* ================= reports =================
    The reports of the old ticket machines, worked out from the trips of one day (closed and running), for the office and
@@ -2105,6 +2131,15 @@ document.addEventListener("click", async e => {
     if (D.vtab) { S.viewer.tab = D.vtab; window.scrollTo(0, 0); paint(); return; }
     if (D.vopen) { S.viewer.open = S.viewer.open === D.vopen ? "" : D.vopen; paint(); return; }
     if (D.vby) { S.viewer.by = D.vby; paint(); return; }
+    if (D.vprint || D.vview) { const k = D.vprint || D.vview, t0 = k.startsWith("bus:") ? { busId: k.slice(4), status: "open" } : (S.M.trips || []).find(t => t.id === k), cv = t0 && vInspCv(t0); if (!cv) return;
+      const plate = busOf(t0.busId)?.plate || "";
+      if (D.vprint && window.VBSAndroid) { ckLog("Printed inspection report", plate, "view"); const note = await printCanvas(cv, true); if (note) toast(note, 4200); return; }
+      ckLog(D.vprint ? "Printed inspection report" : "Viewed inspection report", plate, "view");
+      dialog(`<h2>${vL("Inspection report", "பரிசோதனை அறிக்கை")} · ${esc(plate)}</h2><div class="pv"><img src="${cv.toDataURL("image/png")}" alt="${vL("Inspection report", "பரிசோதனை அறிக்கை")}"></div>
+        <div class="row" style="margin-top:12px"><button type="button" class="btn" data-x>${vL("Close", "மூடு")}</button><button type="button" class="btn dark" data-s>${D.vprint ? vL("Save to print", "அச்சிடச் சேமி") : vL("Save image", "படமாகச் சேமி")}</button></div>`, (dl, close) => {
+        dl.querySelector("[data-x]").onclick = close;
+        dl.querySelector("[data-s]").onclick = () => { const l = document.createElement("a"); l.href = cv.toDataURL("image/png"); l.download = `inspection_${plate.replace(/\s+/g, "")}_${hm(new Date()).replace(":", "")}.png`; document.body.appendChild(l); l.click(); l.remove(); };
+      }); return; }
     if (D.vaf) { S.viewer.af = D.vaf; paint(); return; }
     if (D.watch) { S.watch = D.watch; if (S.acc?.viewer) ckLog("Watched screen", (S.M.trips || []).find(t => t.id === D.watch)?.busPlate || "", "view"); window.scrollTo(0, 0); paint(); return; }
     if (D.otab) { S.office.tab = D.otab; S.office.edit = null; paint(); if (D.otab === "settings") linkStatus(); return; }
@@ -2167,8 +2202,8 @@ document.addEventListener("click", async e => {
     else if (a === "csvday") saveFile(`tickets_${(busOf(S.duty.busId)?.plate || "bus").replace(/\W+/g, "")}_${dmy(todayISO()).replace(/\//g, "-")}.csv`, csv(ticketRows([...S.day])));
     else if (a === "unwatch") { S.watch = null; paint(); }
     else if (a === "vsave") { const cv = S._vCv || vReportCv(), l = document.createElement("a"); l.href = cv.toDataURL("image/png"); l.download = `collection_${dmy(todayISO()).replace(/\//g, "-")}.png`; document.body.appendChild(l); l.click(); l.remove(); ckLog("Saved report image", "", "view"); }
-    else if (a === "vshare") { const cv = S._vCv || vReportCv(), x = tripTot(tripsOn(todayISO()).flatMap(expandTrip)); ckLog("Shared report", "", "view");
-      sendOffice({ cv, text: `${S.M.settings?.company || "VBS"} · all buses · ${dmy(todayISO())} until ${hm(new Date())}\nCollection Rs. ${Math.round(x.cash + x.upi)} (Cash ${Math.round(x.cash)}, UPI ${Math.round(x.upi)})\nTickets ${x.n} · Passengers ${x.pax}` }); }
+    else if (a === "vshare") { const cv = S._vCv || vReportCv(), date = S.viewer?.tday || todayISO(), x = tripTot(tripsOn(date).flatMap(expandTrip)); ckLog("Shared report", dmy(date), "view");
+      sendOffice({ cv, text: `${S.M.settings?.company || "VBS"} · all buses · ${dmy(date)}${date === todayISO() ? " until " + hm(new Date()) : ""}\nCollection Rs. ${Math.round(x.cash + x.upi)} (Cash ${Math.round(x.cash)}, UPI ${Math.round(x.upi)})\nTickets ${x.n} · Passengers ${x.pax}` }); }
     else if (a === "csvoffice") { const { tickets } = officeData(); saveFile(`tickets_${dmy(S.office.date).replace(/\//g, "-")}.csv`, csv(ticketRows(tickets.filter(t => !S.office.bus || t.busId === S.office.bus)))); }
     else if (a === "printer") { S.view = "printer"; paint(); }
     else if (a === "btconnect" && APP) appPickPrinter();
@@ -2402,6 +2437,7 @@ document.addEventListener("change", async e => {
   const t = e.target;
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
   if (t.id === "tsFrom" || t.id === "tsDir") { S.duty.nextFrom = +$("tsFrom").value; S.duty.nextDir = +$("tsDir").value; paint(); return; }
+  if (t.id === "vtDay") { S.viewer.tday = t.value || todayISO(); paint(); return; }
   if (t.id === "vcDay") { S.viewer.day = t.value || todayISO(); paint(); return; }
   if (t.id === "vcVs") { S.viewer.vs = t.value; paint(); return; }
   if (t.id === "nuRole") { const v = t.value === "Viewer"; $("nuPwL").hidden = v; $("nuLoginL").hidden = v; $("nuPinL").hidden = !v; return; }
