@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21s">
+<meta name="app-ver" content="2026-12-21t">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -949,9 +949,20 @@ const eyeBtn = (a, what) => `<button type="button" class="eyeb" data-a="${a}" ar
 // The conductor's Print report: a total collection report of the duty, shown on the screen like the slip it prints
 // (closed trips only: the trip running now is counted once it closes). Print only if it is needed on paper.
 // The collection report, in Tamil when the machine is set to Tamil (the route name as in the route master).
-function collLines() {
-  const d = S.duty, T = [...(S._closed || [])].sort((a, b) => a.trip - b.trip), now = new Date(), money = v => String(Math.round(Number(v || 0))), ta = !!S.ta, L = (en, t) => ta ? t : en;
-  const K = S.day.filter(k => !k.void && T.some(t => t.trip === k.trip)).sort((a, b) => a.seq - b.seq), sum = f => K.reduce((a, k) => a + f(k), 0);
+// The report's day: today's duty, or (from the date list) a day of the last week kept on this machine.
+const curCtx = () => ({ date: S.duty?.date || todayISO(), startedAt: S.duty?.startedAt, closed: S._closed || [], day: S.day });
+async function loadRepDay(date) {
+  const T = []; for (const b of S.M.buses) T.push(...(((await kvGet(tripsKey(date, b.id), [])) || [])));
+  const all = (await IDB.byDate(date).catch(() => [])).filter(k => !!k.train === !!S.train && T.some(t => t.busId === k.busId && (t.dn || 1) === (k.dn || 1) && t.trip === k.trip));
+  T.sort((a, b) => String(a.closedAt).localeCompare(String(b.closedAt)));
+  S.repCtx = { date, startedAt: T.map(t => t.openedAt).filter(Boolean).sort()[0], closed: T, day: all, loaded: true };
+}
+const repCtx = () => S.repDate && S.repDate !== todayISO() ? S.repCtx?.date === S.repDate ? S.repCtx : null : curCtx();
+// Tickets of a closed trip (trips of other duties or buses on an earlier day are told apart).
+const tripTk = (c, t) => c.day.filter(k => k.trip === t.trip && (!k.busId || !t.busId || k.busId === t.busId) && (k.dn || 1) === (t.dn || 1));
+function collLines(c = curCtx()) {
+  const d = { date: c.date, startedAt: c.startedAt }, T = [...c.closed].sort((a, b) => String(a.closedAt).localeCompare(String(b.closedAt))), now = new Date(), money = v => String(Math.round(Number(v || 0))), ta = !!S.ta, L = (en, t) => ta ? t : en;
+  const K = T.flatMap(t => tripTk(c, t)).filter(k => !k.void).sort((a, b) => a.seq - b.seq), sum = f => K.reduce((a, k) => a + f(k), 0);
   const no = k => k ? String(k.seq || Number(String(k.no).split("-").pop())) : "-", rt = t => routeOf(t.routeId)?.name || t.routeName || ""; // as named in the route master now
   const W5 = ta ? [0.13, 0.29, 0.17, 0.19, 0.22] : [0.12, 0.36, 0.13, 0.15, 0.24], W3 = ta ? [0.36, 0.32, 0.32] : [0.44, 0.2, 0.36], lastAt = T.at(-1)?.closedAt;
   const out = [...(S.train ? [[L("TRAINING · NOT VALID", "பயிற்சி · செல்லாது"), { size: 22, bold: true, align: "center", ta }]] : []), [L("COLLECTION REPORT", "வசூல் அறிக்கை"), { size: 22, bold: true, align: "center", ta }],
@@ -975,12 +986,12 @@ function collLines() {
 const COND_REPORTS = [["coll", "Collection report", "வசூல் அறிக்கை"], ["trip", "Trip report", "டிரிப் அறிக்கை"]];
 const condReports = () => COND_REPORTS.filter(([k]) => S.M.settings?.condReports?.[k] !== false);
 // Trip report: every ticket of one closed trip, like the office ticket list.
-function tripRepLines(n) {
-  const t = (S._closed || []).find(x => x.trip === n), r = routeOf(S.duty.routeId), ta = !!S.ta, L = (en, x) => ta ? x : en, money = v => String(Math.round(Number(v || 0)));
-  const K = S.day.filter(k => k.trip === n).sort((a, b) => a.seq - b.seq), ok = K.filter(k => !k.void), no = k => String(k.seq || Number(String(k.no).split("-").pop()));
+function tripRepLines(id, c = curCtx()) {
+  const t = c.closed.find(x => x.id === id) || c.closed.at(-1), n = t?.trip, r = routeOf(t?.routeId) || routeOf(S.duty?.routeId), ta = !!S.ta, L = (en, x) => ta ? x : en, money = v => String(Math.round(Number(v || 0)));
+  const K = (t ? tripTk(c, t) : []).sort((a, b) => a.seq - b.seq), ok = K.filter(k => !k.void), no = k => String(k.seq || Number(String(k.no).split("-").pop()));
   const W = [0.12, 0.17, 0.35, 0.17, 0.19], sum = f => ok.reduce((a, k) => a + f(k), 0);
   const out = [...(S.train ? [[L("TRAINING · NOT VALID", "பயிற்சி · செல்லாது"), { size: 22, bold: true, align: "center", ta }]] : []), [L("TRIP REPORT", "டிரிப் அறிக்கை"), { size: 22, bold: true, align: "center", ta }],
-    ["", { pair: [L("TRIP", "டிரிப்"), String(n)], size: 17, ta }], ["", { pair: [L("ROUTE", "வழித்தடம்"), routeOf(t?.routeId)?.name || t?.routeName || r?.name || ""], size: 17, ta }],
+    ["", { pair: [L("DATE", "தேதி"), dmy(c.date)], size: 17, ta }], ["", { pair: [L("TRIP", "டிரிப்"), String(n ?? "-")], size: 17, ta }], ["", { pair: [L("ROUTE", "வழித்தடம்"), routeOf(t?.routeId)?.name || t?.routeName || r?.name || ""], size: 17, ta }],
     ["", { pair: [L("START", "தொடக்கம்"), K[0]?.time || "-"], size: 17, ta }], ["", { pair: [L("END", "முடிவு"), t?.closedAt ? hm(new Date(t.closedAt)) : "-"], size: 17, ta }],
     [ok.length ? L(`TICKET FROM ${no(ok[0])} TO ${no(ok.at(-1))}`, `டிக்கெட் ${no(ok[0])} முதல் ${no(ok.at(-1))} வரை`) : L("NO TICKETS", "டிக்கெட் இல்லை"), { size: 18, bold: true, ta }], ["", { rule: true }],
     ["", { cols: [[L("T NO", "எண்")], [L("TIME", "நேரம்"), { align: "center" }], [L("FROM–TO", "எங்கிருந்து–எங்கு"), { align: "center" }], [L("F/H/S/L", "வகை"), { align: "center" }], [L("AMT", "தொகை"), { align: "right" }]], size: 14, bold: true, ta, w: W }],
@@ -990,7 +1001,7 @@ function tripRepLines(n) {
     ["", { cols: [[L("CASH ", "பணம் ") + money(sum(k => k.pay === "UPI" ? 0 : k.amt))], ["UPI " + money(sum(k => k.pay === "UPI" ? k.amt : 0)), { align: "right" }]], size: 17, ta }]];
   return out;
 }
-const condRepLines = () => S.repSel === "trip" ? tripRepLines(S.repTrip) : collLines();
+const condRepLines = () => { const c = repCtx() || curCtx(); return S.repSel === "trip" ? tripRepLines(S.repTrip, c) : collLines(c); };
 function reportHtml() {
   if (S.acc?.conductor) {
     const L = (en, ta) => S.ta ? ta : en;
@@ -998,12 +1009,19 @@ function reportHtml() {
     const R = condReports(), T = S._closed || [];
     if (!R.length) return `<div class="card"><p class="sub">${L("No reports are turned on. Ask the office.", "எந்த அறிக்கையும் இயக்கப்படவில்லை. அலுவலகத்தைக் கேட்கவும்.")}</p></div>`;
     if (!R.some(([k]) => k === S.repSel)) S.repSel = R[0][0];
-    if (S.repSel === "trip" && !T.some(t => t.trip === S.repTrip)) S.repTrip = T.at(-1)?.trip;
+    // A date of the last 7 days kept on this machine; today and (trip report) the last closed trip first.
+    const today = todayISO(); if (!S.repDate) S.repDate = today;
+    const c = repCtx(); if (!c) { loadRepDay(S.repDate).then(paint); return `<div class="card"><p class="sub">${L("Loading…", "ஏற்றுகிறது…")}</p></div>`; }
+    const TT = c.closed;
+    if (S.repSel === "trip" && !TT.some(t => t.id === S.repTrip)) S.repTrip = TT.at(-1)?.id;
+    const dates = Array.from({ length: 7 }, (_, i) => shiftDay(today, -i));
+    const dsel = `<label class="fr" for="repDate" style="margin-bottom:6px"><span>${L("Date", "தேதி")}</span><select id="repDate">${dates.map((x, i) => `<option value="${x}"${x === S.repDate ? " selected" : ""}>${dmy(x)}${i === 0 ? L(" · today", " · இன்று") : ""}</option>`).join("")}</select></label>`;
     const tiles = R.length > 1 ? `<div class="rtiles">${R.map(([k, en, ta]) => `<button type="button" class="tile${k === S.repSel ? " pri" : ""}" data-rep="${k}" aria-pressed="${k === S.repSel}"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : en}</b></button>`).join("")}</div>` : "";
-    const pick = S.repSel === "trip" ? `<label class="fr" for="repTrip" style="margin-bottom:6px"><span>${L("Trip", "டிரிப்")}</span><select id="repTrip">${T.map(t => `<option value="${t.trip}"${t.trip === S.repTrip ? " selected" : ""}>${L("Trip", "டிரிப்")} ${t.trip}</option>`).join("")}</select></label>` : "";
+    const many = new Set(TT.map(t => t.busId + "|" + (t.dn || 1))).size > 1;
+    const pick = dsel + (S.repSel === "trip" ? (TT.length ? `<label class="fr" for="repTrip" style="margin-bottom:6px"><span>${L("Trip", "டிரிப்")}</span><select id="repTrip">${TT.map(t => `<option value="${esc(t.id)}"${t.id === S.repTrip ? " selected" : ""}>${L("Trip", "டிரிப்")} ${t.trip}${many ? ` · ${esc(busOf(t.busId)?.plate || t.busPlate || "")}${(t.dn || 1) > 1 ? ` · ${L("duty", "டியூட்டி")} ${t.dn}` : ""}` : ""}</option>`).join("")}</select></label>` : `<p class="sub">${L("No closed trips on this day.", "இந்த நாளில் முடிந்த டிரிப் இல்லை.")}</p>`) : "");
     // The slip fits the screen above the Print button, without scrolling.
     return `${tiles}${pick}<div class="pv coll${tiles || pick ? " sm" : ""}"><img src="${draw(condRepLines()).toDataURL()}" alt="${esc((R.find(([k]) => k === S.repSel) || R[0])[1])}"></div>
-      <div class="row" style="margin-top:10px"><button type="button" class="big" style="flex:1" data-a="printcoll">${L("Print", "அச்சிடு")}</button>${S.repSel === "coll" ? `<button type="button" class="btn" style="flex:1;min-height:58px" data-a="sendcoll">${L("Send to office", "அலுவலகத்துக்கு அனுப்பு")}</button>` : ""}</div>`;
+      <div class="row" style="margin-top:10px"><button type="button" class="big" style="flex:1" data-a="printcoll">${L("Print", "அச்சிடு")}</button>${S.repSel === "coll" && S.repDate === today ? `<button type="button" class="btn" style="flex:1;min-height:58px" data-a="sendcoll">${L("Send to office", "அலுவலகத்துக்கு அனுப்பு")}</button>` : ""}</div>`;
   }
   const more = S.acc?.conductor ? "" : `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
       <button type="button" class="btn dark" style="width:100%;margin-top:10px" data-v="reports">Open all reports</button></div>`;
@@ -1783,7 +1801,7 @@ document.addEventListener("click", async e => {
   const D = b.dataset;
   try {
     if (D.v === "insp" && S.acc?.conductor && !S._ckOk) { checkerPin(); return; }
-    if (D.v) { if (D.v === "close") S.closeFrom = S.view; S.view = D.v; paint(); return; }
+    if (D.v) { if (D.v === "close") S.closeFrom = S.view; if (D.v === "report") { S.repDate = todayISO(); S.repTrip = null; } S.view = D.v; paint(); return; } // reports open on today
     if (D.to != null) { const r = routeOf(S.duty.routeId); if (!r || fareOf(r, S.duty.at, +D.to) == null) { toast("Fare not entered for this stop. Ask the office."); return; } S.to = +D.to; if (!heads(S.cnt) && !S.cnt.lug) S.cnt.full = 1; paint(); return; }
     if (D.p) { S.cnt[D.p]++; paint(); return; }
     if (D.m) { S.cnt[D.m] = Math.max(0, S.cnt[D.m] - 1); paint(); return; }
@@ -1798,7 +1816,7 @@ document.addEventListener("click", async e => {
     if (D.redit) { openRoute(clone(routeOf(D.redit))); return; }
     if (D.smain != null) { readRoute(); const st = S.office.edit.stops[+D.smain]; if (st) st.m = !st.m; paint(); document.querySelector(`[data-smain="${D.smain}"]`)?.focus(); return; }
     if (D.sdel != null) { readRoute(); const i = +D.sdel, n = S.office.edit.stops.length; S.office.edit.stops.splice(i, 1); remapFares([...Array(n).keys()].map(k => k < i ? k : k > i ? k - 1 : -1)); paint(); return; }
-    if (D.rep) { S.repSel = D.rep; paint(); return; }
+    if (D.rep) { S.repSel = D.rep; S.repTrip = null; paint(); return; }
     if (D.crep) { if (!S.acc?.admin) return; const cur = { ...(S.M.settings?.condReports || {}) }; cur[D.crep] = cur[D.crep] === false; await saveSettings({ condReports: cur }); toast(`${COND_REPORTS.find(([k]) => k === D.crep)[1]}: ${cur[D.crep] ? "shown" : "hidden"} for the conductor.`); paint(); return; }
     if (D.theme) { if (!S.acc?.admin) return; await setTheme(D.theme); return; }
     if (D.bdel) { await S.db.collection("buses").doc(D.bdel).delete(); paint(); return; }
@@ -2041,7 +2059,8 @@ document.addEventListener("submit", async e => {
   } catch (er) { toast("Couldn't save: " + (er?.message || er), 4200); }
 });
 document.addEventListener("change", async e => {
-  if (e.target.id === "repTrip") { S.repTrip = +e.target.value; paint(); return; }
+  if (e.target.id === "repTrip") { S.repTrip = e.target.value; paint(); return; }
+  if (e.target.id === "repDate") { S.repDate = e.target.value; S.repTrip = null; if (S.repDate !== todayISO()) await loadRepDay(S.repDate); paint(); return; }
   if (e.target.id === "thCustom") { if (S.acc?.admin) await setTheme(e.target.value); return; }
   const t = e.target;
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
