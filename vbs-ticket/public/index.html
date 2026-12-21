@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21r">
+<meta name="app-ver" content="2026-12-21s">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -127,6 +127,7 @@ table.t.nw th,table.t.nw td{white-space:nowrap}table.t.nw td:last-child:not(.n){
 .bar .so[data-a="lang"]{background:#fff;color:#0b0d0f;border-color:#fff;font-weight:700} /* the language switch: white, so it reads as a button */
 .swr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sw{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;font-size:14px;text-align:left}.sw i{width:22px;height:22px;border-radius:6px;background:var(--c);flex:none}.sw[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
 .trainbar{background:#f59e0b;color:#1f1300;font-weight:800;text-align:center;padding:5px 8px;font-size:14px;letter-spacing:.3px}
+.rtiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.rtiles .tile{min-height:52px;padding:8px}.rtiles .tile b{font-size:16px}.pv.coll.sm img{max-height:calc(100dvh - 300px)}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .kv span{font-size:12.5px;color:var(--mut);display:block}.kv b{font-size:19px}
@@ -969,12 +970,40 @@ function collLines() {
     ["", { cols: [[L("CASH ", "பணம் ") + money(sum(k => k.pay === "UPI" ? 0 : k.amt))], ["UPI " + money(sum(k => k.pay === "UPI" ? k.amt : 0)), { align: "right" }]], size: 17, ta }]);
   return out;
 }
+// The conductor's reports under Print report. The admin chooses which ones the conductor sees (Office › Settings ›
+// Conductor reports); a new report is added to this list and switched on there.
+const COND_REPORTS = [["coll", "Collection report", "வசூல் அறிக்கை"], ["trip", "Trip report", "டிரிப் அறிக்கை"]];
+const condReports = () => COND_REPORTS.filter(([k]) => S.M.settings?.condReports?.[k] !== false);
+// Trip report: every ticket of one closed trip, like the office ticket list.
+function tripRepLines(n) {
+  const t = (S._closed || []).find(x => x.trip === n), r = routeOf(S.duty.routeId), ta = !!S.ta, L = (en, x) => ta ? x : en, money = v => String(Math.round(Number(v || 0)));
+  const K = S.day.filter(k => k.trip === n).sort((a, b) => a.seq - b.seq), ok = K.filter(k => !k.void), no = k => String(k.seq || Number(String(k.no).split("-").pop()));
+  const W = [0.12, 0.17, 0.35, 0.17, 0.19], sum = f => ok.reduce((a, k) => a + f(k), 0);
+  const out = [...(S.train ? [[L("TRAINING · NOT VALID", "பயிற்சி · செல்லாது"), { size: 22, bold: true, align: "center", ta }]] : []), [L("TRIP REPORT", "டிரிப் அறிக்கை"), { size: 22, bold: true, align: "center", ta }],
+    ["", { pair: [L("TRIP", "டிரிப்"), String(n)], size: 17, ta }], ["", { pair: [L("ROUTE", "வழித்தடம்"), routeOf(t?.routeId)?.name || t?.routeName || r?.name || ""], size: 17, ta }],
+    ["", { pair: [L("START", "தொடக்கம்"), K[0]?.time || "-"], size: 17, ta }], ["", { pair: [L("END", "முடிவு"), t?.closedAt ? hm(new Date(t.closedAt)) : "-"], size: 17, ta }],
+    [ok.length ? L(`TICKET FROM ${no(ok[0])} TO ${no(ok.at(-1))}`, `டிக்கெட் ${no(ok[0])} முதல் ${no(ok.at(-1))} வரை`) : L("NO TICKETS", "டிக்கெட் இல்லை"), { size: 18, bold: true, ta }], ["", { rule: true }],
+    ["", { cols: [[L("T NO", "எண்")], [L("TIME", "நேரம்"), { align: "center" }], [L("FROM–TO", "எங்கிருந்து–எங்கு"), { align: "center" }], [L("F/H/S/L", "வகை"), { align: "center" }], [L("AMT", "தொகை"), { align: "right" }]], size: 14, bold: true, ta, w: W }],
+    ...K.map(k => ["", { cols: [[no(k)], [k.time, { align: "center" }], [`${stopName(r, k.from)} – ${stopName(r, k.to)}`, { align: "center" }], [`${k.cnt.full}/${k.cnt.half}/${k.cnt.stu}/${k.cnt.lug}`, { align: "center" }], [k.void ? L("VOID", "ரத்து") : money(k.amt), { align: "right" }]], size: 16, ta, w: W, wrap: 2 }]),
+    ["", { rule: true }], ["", { pair: [L("TICKETS", "டிக்கெட்டுகள்"), String(ok.length)], size: 18, ta }], ["", { pair: [L("PASSENGERS", "பயணிகள்"), String(sum(k => heads(k.cnt)))], size: 18, ta }],
+    ["", { pair: [L("TOTAL", "மொத்தம்"), money(sum(k => k.amt))], size: 24, bold: true, ta }],
+    ["", { cols: [[L("CASH ", "பணம் ") + money(sum(k => k.pay === "UPI" ? 0 : k.amt))], ["UPI " + money(sum(k => k.pay === "UPI" ? k.amt : 0)), { align: "right" }]], size: 17, ta }]];
+  return out;
+}
+const condRepLines = () => S.repSel === "trip" ? tripRepLines(S.repTrip) : collLines();
 function reportHtml() {
   if (S.acc?.conductor) {
-    if (!onDuty()) return `<div class="card"><h2>Nothing to print yet</h2><p class="sub">Start a duty first. The day's report then shows its trips.</p></div>`;
+    const L = (en, ta) => S.ta ? ta : en;
+    if (!onDuty()) return `<div class="card"><h2>${L("Nothing to print yet", "அச்சிட எதுவும் இல்லை")}</h2></div>`;
+    const R = condReports(), T = S._closed || [];
+    if (!R.length) return `<div class="card"><p class="sub">${L("No reports are turned on. Ask the office.", "எந்த அறிக்கையும் இயக்கப்படவில்லை. அலுவலகத்தைக் கேட்கவும்.")}</p></div>`;
+    if (!R.some(([k]) => k === S.repSel)) S.repSel = R[0][0];
+    if (S.repSel === "trip" && !T.some(t => t.trip === S.repTrip)) S.repTrip = T.at(-1)?.trip;
+    const tiles = R.length > 1 ? `<div class="rtiles">${R.map(([k, en, ta]) => `<button type="button" class="tile${k === S.repSel ? " pri" : ""}" data-rep="${k}" aria-pressed="${k === S.repSel}"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : en}</b></button>`).join("")}</div>` : "";
+    const pick = S.repSel === "trip" ? `<label class="fr" for="repTrip" style="margin-bottom:6px"><span>${L("Trip", "டிரிப்")}</span><select id="repTrip">${T.map(t => `<option value="${t.trip}"${t.trip === S.repTrip ? " selected" : ""}>${L("Trip", "டிரிப்")} ${t.trip}</option>`).join("")}</select></label>` : "";
     // The slip fits the screen above the Print button, without scrolling.
-    return `<div class="pv coll"><img src="${draw(collLines()).toDataURL()}" alt="Collection report"></div>
-      <div class="row" style="margin-top:10px"><button type="button" class="big" style="flex:1" data-a="printcoll">Print</button><button type="button" class="btn" style="flex:1;min-height:58px" data-a="sendcoll">Send to office</button></div>`;
+    return `${tiles}${pick}<div class="pv coll${tiles || pick ? " sm" : ""}"><img src="${draw(condRepLines()).toDataURL()}" alt="${esc((R.find(([k]) => k === S.repSel) || R[0])[1])}"></div>
+      <div class="row" style="margin-top:10px"><button type="button" class="big" style="flex:1" data-a="printcoll">${L("Print", "அச்சிடு")}</button>${S.repSel === "coll" ? `<button type="button" class="btn" style="flex:1;min-height:58px" data-a="sendcoll">${L("Send to office", "அலுவலகத்துக்கு அனுப்பு")}</button>` : ""}</div>`;
   }
   const more = S.acc?.conductor ? "" : `<div class="card"><h2>All reports</h2><p class="sub">Trip details, day report, fare-wise, stage-wise, ticket list and luggage, for any day of the last two months.</p>
       <button type="button" class="btn dark" style="width:100%;margin-top:10px" data-v="reports">Open all reports</button></div>`;
@@ -1353,7 +1382,7 @@ function settingsHtml() {
     <label class="f" for="seUpiN">Name shown in the passenger's UPI app<input id="seUpiN" value="${esc(s.upiName || "")}" maxlength="40"></label>
     <button class="btn dark" type="submit">Save</button></form>
   ${busesCard()}${conductorsCard()}
-  ${themeCard()}${condViewCard()}${pinCard()}${ckPinCard()}${trainCard()}${freshCard()}${linkCard()}${usersCard()}`;
+  ${themeCard()}${condViewCard()}${condRepCard()}${pinCard()}${ckPinCard()}${trainCard()}${freshCard()}${linkCard()}${usersCard()}`;
 }
 const inp = (id, ph, extra = "") => `<input id="${id}" style="flex:2;min-width:140px;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px" placeholder="${ph}" aria-label="${ph}" ${extra}>`;
 // Buses: on the shared app the plate number is how Fleet Operations finds the bus for its trip sheet.
@@ -1393,6 +1422,12 @@ function condViewCard() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductor's ticket screen</h3>
     <div class="lg"><div class="i"><b>Passengers in bus · பேருந்தில் உள்ள பயணிகள்: ${on ? "Shown" : "Hidden"}</b><span>${on ? "The conductor sees how many passengers are in the bus, at the top right of the ticket screen." : "The conductor doesn't see the passengers in the bus. The checker still sees them in the inspection report."}</span></div>
     <button type="button" class="btn${on ? "" : " dark"}" data-a="inbustoggle">${on ? "Hide" : "Show"}</button></div></div>`;
+}
+// Which reports the conductor sees under Print report.
+function condRepCard() {
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductor reports</h3>
+    <p class="sub">The reports the conductor can see and print under Print report on the machine.</p>
+    ${COND_REPORTS.map(([k, en, ta]) => { const on = S.M.settings?.condReports?.[k] !== false; return `<div class="lg"><div class="i"><b>${en} · ${ta}: ${on ? "Shown" : "Hidden"}</b><span>${k === "coll" ? "The day's closed trips, categories and total." : "Every ticket of one closed trip (pick the trip)."}</span></div><button type="button" class="btn${on ? "" : " dark"}" data-crep="${k}">${on ? "Hide" : "Show"}</button></div>`; }).join("")}</div>`;
 }
 // The app's main colour for every machine and screen.
 function themeCard() {
@@ -1763,6 +1798,8 @@ document.addEventListener("click", async e => {
     if (D.redit) { openRoute(clone(routeOf(D.redit))); return; }
     if (D.smain != null) { readRoute(); const st = S.office.edit.stops[+D.smain]; if (st) st.m = !st.m; paint(); document.querySelector(`[data-smain="${D.smain}"]`)?.focus(); return; }
     if (D.sdel != null) { readRoute(); const i = +D.sdel, n = S.office.edit.stops.length; S.office.edit.stops.splice(i, 1); remapFares([...Array(n).keys()].map(k => k < i ? k : k > i ? k - 1 : -1)); paint(); return; }
+    if (D.rep) { S.repSel = D.rep; paint(); return; }
+    if (D.crep) { if (!S.acc?.admin) return; const cur = { ...(S.M.settings?.condReports || {}) }; cur[D.crep] = cur[D.crep] === false; await saveSettings({ condReports: cur }); toast(`${COND_REPORTS.find(([k]) => k === D.crep)[1]}: ${cur[D.crep] ? "shown" : "hidden"} for the conductor.`); paint(); return; }
     if (D.theme) { if (!S.acc?.admin) return; await setTheme(D.theme); return; }
     if (D.bdel) { await S.db.collection("buses").doc(D.bdel).delete(); paint(); return; }
     if (D.cdel) { await S.db.collection("conductors").doc(D.cdel).delete(); paint(); return; }
@@ -1800,7 +1837,7 @@ document.addEventListener("click", async e => {
       await endDuty(); if (cv) { autoPrint(cv); offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed", "after closing the day"); } else toast(S.ta ? "டியூட்டி முடிந்தது" : "Day closed"); }
     else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); const x = S.acc?.conductor && (S._closed || []).length ? officeShare("day") : null; S._lastEnded = { ...S.duty, idle: true }; await endDuty(); if (x) offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed", "after closing the day"); }; }); }
     else if (a === "sendcoll") { ckLog("Send to office", "from Print report", "send"); sendOffice(officeShare("now")); }
-    else if (a === "printcoll") { const note = await printCanvas(draw(collLines()), true); if (note) toast(note, 4000); }
+    else if (a === "printcoll") { const note = await printCanvas(draw(S.acc?.conductor ? condRepLines() : collLines()), true); if (note) toast(note, 4000); }
     else if (a === "printday") { const note = await printCanvas(draw(dayLines()), true); if (note) toast(note, 4000); }
     else if (a === "viewday") viewSlip(dayLines(), S.ta ? "நாள் சுருக்கம்" : "Day summary");
     else if (a === "viewcur" && !S.acc?.conductor) viewSlip(tripLines(tripDoc("open")), S.ta ? `டிரிப் ${S.duty.trip} சுருக்கம்` : `Trip ${S.duty.trip} summary`);
@@ -2004,6 +2041,7 @@ document.addEventListener("submit", async e => {
   } catch (er) { toast("Couldn't save: " + (er?.message || er), 4200); }
 });
 document.addEventListener("change", async e => {
+  if (e.target.id === "repTrip") { S.repTrip = +e.target.value; paint(); return; }
   if (e.target.id === "thCustom") { if (S.acc?.admin) await setTheme(e.target.value); return; }
   const t = e.target;
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
