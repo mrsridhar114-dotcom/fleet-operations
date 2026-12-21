@@ -1,11 +1,10 @@
-// Sign in (admins: user ID and password; viewers: user ID and their own 6-digit PIN; conductors: the shared PIN), sign out, change password, and the current login.
+// Sign in (admins: user ID and password; viewers: user ID and their own 4-digit PIN; conductors: the shared PIN), sign out, change password, and the current login.
 import { q } from "../lib/db.js";
 import { sendMail, mailReady } from "../lib/mail.js";
 import { send, fail, who, setSession, renewSession, clearSession, hashPassword, checkPassword, ownerKeys, adminKey, idKey, isIdLogin, idShow, conductorAccount, CONDUCTOR_ID, newId, readBody } from "../lib/http.js";
 
 const weakPw = p => p.length < 6 || /^(.)\1+$/.test(p) || ["123456", "1234567", "12345678", "654321", "password", "qwerty", "111111", "000000", "abcdef", "123123"].includes(p.toLowerCase());
 const WEAK_MSG = "Use at least 6 characters, and nothing easy to guess like 123456 or the same character repeated.";
-const weakPin6 = p => /^(\d)\1{5}$/.test(p) || ["123456", "234567", "345678", "456789", "654321", "987654", "012345", "121212", "112233"].includes(p);
 const vpinKey = id => "vpin:" + id; // a viewer's PIN, kept as a slow salted hash in tk_settings
 const weakPin = p => /^(\d)\1{3}$/.test(p) || ["1234", "2345", "3456", "4567", "5678", "6789", "4321", "9876", "0123"].includes(p);
 
@@ -114,7 +113,7 @@ export default async function handler(req, res) {
       setSession(res, CONDUCTOR_ID, true);
       return send(res, 200, { ok: true });
     }
-    // Viewers: their user ID (remembered on the phone after the first time) and their own 6-digit PIN, set by an admin.
+    // Viewers: their user ID (remembered on the phone after the first time) and their own 4-digit PIN, set by an admin.
     // 8 wrong PINs for one user ID pause it for 15 minutes.
     if (action === "viewerpin") {
       await who(req);
@@ -193,8 +192,8 @@ export default async function handler(req, res) {
     if (action === "viewerset") {
       if (!me.admin) return fail(res, 403, "permission_denied", "Only an admin can set up viewers.");
       const pin = String(body.pin || ""), name = String(body.name || "").trim().slice(0, 80), acct = String(body.account || "");
-      if (!/^\d{6}$/.test(pin)) return fail(res, 400, "bad_request", "The PIN must be 6 digits.");
-      if (weakPin6(pin)) return fail(res, 400, "bad_request", "That PIN is too easy to guess. Avoid 123456 or the same digit six times.");
+      if (!/^\d{4}$/.test(pin)) return fail(res, 400, "bad_request", "The PIN must be 4 digits.");
+      if (weakPin(pin)) return fail(res, 400, "bad_request", "That PIN is too easy to guess. Avoid 1234 or the same digit four times.");
       let id = "", login = "";
       if (acct) { const r = (await q(`select id, email from tk_users where id = $1`, [acct]))[0]; if (!r) return fail(res, 404, "not_found", "That viewer's login wasn't found."); id = r.id; login = idShow(r.email); }
       else {
