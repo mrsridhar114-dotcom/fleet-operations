@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21y">
+<meta name="app-ver" content="2026-12-21z">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1603,6 +1603,19 @@ async function battRead() {
     if (navigator.getBattery) { const b = await navigator.getBattery(); return { level: Math.round(b.level * 100), charging: b.charging }; } } catch {}
   return null;
 }
+// New version: the machine is never closed, so every 5 minutes it checks the live version and, when it has changed,
+// reloads itself at a quiet moment (no pop-up open, no passengers being counted). Tickets are kept on the machine.
+async function verCheck() {
+  if (!navigator.onLine) return;
+  try { const t = await (await fetch("/?v=" + Date.now(), { cache: "no-store" })).text(), v = t.match(/name="app-ver" content="([^"]+)"/)?.[1], mine = document.querySelector('meta[name="app-ver"]').content;
+    if (!v || v === mine) return; S._newVer = v; reloadIfQuiet(); } catch {}
+}
+function reloadIfQuiet() {
+  if (!S._newVer) return;
+  const busy = document.querySelector(".ov") || (S.cnt && heads(S.cnt) > 0) || document.activeElement?.matches?.("input,textarea,select");
+  if (busy) return setTimeout(reloadIfQuiet, 20000);
+  location.reload();
+}
 async function battPoll() { const b = await battRead(); const was = JSON.stringify(S.batt || null); S.batt = b; if (JSON.stringify(b) !== was && S.view !== "office") paint(); }
 // Paper: the printer's own "paper low / out" (when it answers), or the slips printed against the roll length the admin
 // set (Office › Settings › Machine warnings), counted since "New paper roll fitted".
@@ -2059,6 +2072,15 @@ document.addEventListener("click", async e => {
       catch { toast("No connection. Type the Tamil yourself."); }
       b.disabled = false; b.textContent = "Translate to Tamil"; }
     else if (a === "msgsend") { if (!S.acc?.admin) return; const text = $("msgText").value.trim(), to = $("msgTo").value; if (!text) return toast("Type the message first.");
+      if (!$("msgTa").value.trim() && !b.dataset.en) { // no Tamil yet: fill it in if Google is set up, otherwise ask
+        b.disabled = true; let j = {}; try { const r = await fetch("/api/db", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "translate", text }) }); j = await r.json().catch(() => ({})); } catch {} b.disabled = false;
+        if (j.ta) { $("msgTa").value = j.ta; return toast("Tamil filled in. Check it, then tap Send again."); }
+        return dialog(`<h2>No Tamil text</h2><p>Conductors who use Tamil will see this message in English. ${j.code === "no_key" ? "Automatic translation is not set up yet." : "Automatic translation did not work just now."} You can type the Tamil in the Tamil box.</p>
+          <div class="row" style="margin-top:10px"><button type="button" class="btn" data-x>Type the Tamil</button><button type="button" class="btn dark" data-en>Send in English only</button></div>`, (d, close) => {
+          d.querySelector("[data-x]").onclick = () => { close(); $("msgTa").focus(); };
+          d.querySelector("[data-en]").onclick = () => { close(); b.dataset.en = "1"; b.click(); };
+        }); }
+      delete b.dataset.en;
       const msgs = [...(S.M.settings?.msgs || []), { id: uid(), at: nowISO(), by: who(), to, text: text.slice(0, 300), ...($("msgTa").value.trim() ? { ta: $("msgTa").value.trim().slice(0, 400) } : {}) }].slice(-30); b.disabled = true;
       try { await saveSettings({ msgs }); $("msgText").value = ""; $("msgTa").value = ""; toast(to === "all" ? "Sent to every machine." : `Sent to ${busOf(to)?.plate || "the bus"}.`); paint(); } finally { b.disabled = false; } }
     else if (a === "machinewarn") { if (!S.acc?.admin) return; const v = $("rollIn").value.trim(), n = +v; if (v !== "" && !(n >= 0 && n <= 200)) return toast("Enter the roll length in metres (0 to 200).");
@@ -2232,7 +2254,7 @@ async function boot() {
   applyReset(); // the office may have started fresh while this machine was away
   if (APP) { const p = await kvGet("appPrinter", null); if (p?.address) { PR.ch = { app: true }; PR.name = p.name; } }
   S.train = !!(await kvGet("train", false));
-  battPoll(); setInterval(battPoll, 60000); setTimeout(locSend, 15000); setInterval(locSend, 120000);
+  battPoll(); setInterval(battPoll, 60000); setTimeout(locSend, 15000); setInterval(locSend, 120000); setInterval(verCheck, 300000);
   S.ta = !!(await kvGet("ta", false)); try { localStorage.setItem("vt-ta", S.ta ? "1" : "0"); } catch {} S._printHow = await kvGet("printHow", "bt"); S._lastDuty = await kvGet("lastDuty", null);
   S.duty = await kvGet("duty", null);
   if (S.duty && S.duty.date !== todayISO()) { S._lastDuty = { busId: S.duty.busId, routeId: S.duty.routeId, conductorId: S.duty.conductorId, dir: 1 }; S.duty = null; await kvSet("duty", null); }
