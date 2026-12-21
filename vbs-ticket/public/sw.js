@@ -1,7 +1,7 @@
 // VBS Ticket service worker: lets Android install the app, and opens it on a bus without signal or with a weak one.
 // The page and its runtime are kept from the last visit and refreshed from the network whenever there is signal.
 // Records and API calls are never cached here (the app keeps its own outbox and tickets on the phone).
-const CACHE = "vt-shell-v1", SHELL = ["/", "/claude-shim.js", "/ticket-qr.js", "/manifest.webmanifest", "/ticket-icon-192.png"];
+const CACHE = "vt-shell-v2", SHELL = ["/", "/claude-shim.js", "/ticket-qr.js", "/manifest.webmanifest", "/ticket-icon-192.png", "/app-legacy.js", "/claude-shim-legacy.js"];
 const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VBS Ticket</title>
 <body style="font-family:system-ui,sans-serif;background:#0b0d0f;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px">
 <div><h1 style="font-size:22px">No internet connection</h1><p style="opacity:.8">VBS Ticket needs the internet the first time it is opened on this phone.<br>Check the connection and try again.</p>

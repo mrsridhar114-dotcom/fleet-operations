@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21zb">
+<meta name="app-ver" content="2026-12-21zc">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -242,7 +242,7 @@ table.t tr[data-open]{cursor:pointer}
    machine even if the rest of the page can't. */
 (function () {
   var errs = []; window.__bootErr = errs;
-  window.addEventListener("error", function (e) { errs.push((e.message || "error") + (e.filename ? " (" + String(e.filename).split("/").pop() + ":" + e.lineno + ")" : "")); show(); });
+  window.addEventListener("error", function (e) { if (window.__legacy && /SyntaxError|Unexpected token|Invalid or unexpected/i.test(e.message || "")) return; errs.push((e.message || "error") + (e.filename ? " (" + String(e.filename).split("/").pop() + ":" + e.lineno + ")" : "")); show(); });
   window.addEventListener("unhandledrejection", function (e) { var r = e.reason; errs.push("Start-up: " + (r && r.message ? r.message : String(r))); show(); });
   function show(late) {
     var b = document.querySelector("#app .boot"); if (!b || !/Opening|Signing in/.test(b.textContent)) return;
@@ -250,16 +250,21 @@ table.t tr[data-open]{cursor:pointer}
     var v = (document.querySelector('meta[name="app-ver"]') || {}).content || "";
     b.innerHTML = '<div style="max-width:340px"><b style="font-size:22px">VBS Ticket</b><p class="sub" style="margin:8px 0">' + (errs.length ? "The app couldn't start." : "Still opening. The internet may be slow or not connected, or the machine needs a restart.") + "</p>" +
       (errs.length ? '<p class="sub" style="font-size:12px;word-break:break-word;color:#b3261e">' + errs.slice(0, 3).join("<br>").replace(/</g, "&lt;").replace(/&lt;br>/g, "<br>") + "</p>" : "") +
-      '<p class="sub" style="font-size:12px">Version ' + v + (window.VBSAndroid ? " · POS app" : "") + (navigator.onLine === false ? " · no internet" : "") + '</p><button type="button" class="btn dark" onclick="location.reload()" style="margin-top:10px">Try again</button></div>';
+      '<p class="sub" style="font-size:12px">Version ' + v + (window.VBSAndroid ? " · POS app" : "") + (window.__legacy ? " · old browser" : "") + " · " + ((navigator.userAgent.match(/Chrome\/\d+/) || ["?"])[0]) + (navigator.onLine === false ? " · no internet" : "") + '</p><button type="button" class="btn dark" onclick="location.reload()" style="margin-top:10px">Try again</button></div>';
   }
   setTimeout(function () { show(true); }, 15000);
+  // Old Android browsers (WebView before Chrome 80) can't read this page's script: they run copies made for them
+  // by tools/legacy.mjs (app-legacy.js, which loads claude-shim-legacy.js). "?legacy" in the address tries them anywhere.
+  var old = /[?&]legacy\b/.test(location.search);
+  if (!old) try { new Function("var a = {}; return a?.b ?? (a.c ||= 1);"); } catch (e) { old = true; }
+  if (old) { window.__legacy = true; var sc = document.createElement("script"); sc.src = "/app-legacy.js?v=" + ((document.querySelector('meta[name="app-ver"]') || {}).content || ""); sc.onerror = function () { errs.push("Couldn't load the app for this machine's browser"); show(); }; document.head.appendChild(sc); }
 })();
 </script>
 <div id="printArea"></div>
 <script src="/ticket-qr.js"></script>
 <script>
 "use strict";
-{
+if (!window.__legacy) {
 /* ================= small helpers ================= */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
