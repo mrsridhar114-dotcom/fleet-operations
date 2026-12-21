@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21o">
+<meta name="app-ver" content="2026-12-21p">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1039,7 +1039,7 @@ function issueHtml(r) {
   <section class="dsec"><div class="lbl"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "இறங்கும் இடம்" : "Going to"}</span>${noFare ? `<span class="nf">${noFare === A.length ? "No fares from here · ask the office" : `${noFare} without fare · ask the office`}</span>` : ""}</div>
     <div class="dest" style="--cols:${cols}">${A.length ? A.map(i => { const fi = fareOf(r, d.at, i); return fi == null ? `<button type="button" class="nofare" disabled aria-label="${esc(stopName(r, i))}: fare not entered"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><small>${S.ta ? "கட்டணம் இல்லை" : "No fare"}</small></button>` : `<button type="button" data-to="${i}" aria-pressed="${S.to === i}"${r.stops[i].m ? ` class="main" aria-description="Main stop"` : ""}>${kmTag(i)}<b class="${S.ta ? "ta" : ""}">${esc(stopName(r, i))}</b><strong class="fare">${rs(fi)}</strong></button>`; }).join("") : `<div class="none">Last stop. Close the trip to start the return.</div>`}</div></section>
   <section class="psec"><div class="lbl"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பயணிகள் விவரம்" : "Passengers"}</span><button type="button" data-a="clr"${S.ta ? ' class="ta"' : ""}>${S.ta ? "அழி" : "Clear"}</button></div>
-    <div class="pax">${PAX.map(([k, l, ta]) => `<div class="pc"><div class="n"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : l}</b><small>${price(k)}</small></div><button type="button" data-m="${k}" aria-label="One less ${l}">−</button><output aria-live="polite">${S.cnt[k]}</output><button type="button" data-p="${k}" aria-label="One more ${l}">+</button></div>`).join("")}</div></section>
+    <div class="pax">${["half", "full", "lug", "stu"].map(k => PAX.find(p => p[0] === k)).map(([k, l, ta]) => `<div class="pc"><div class="n"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : l}</b><small>${price(k)}</small></div><button type="button" data-m="${k}" aria-label="One less ${l}">−</button><output aria-live="polite">${S.cnt[k]}</output><button type="button" data-p="${k}" aria-label="One more ${l}">+</button></div>`).join("")}</div></section>
   <div class="paybar" role="group" aria-label="Paid by and print">${["Cash", "UPI"].map(m => `<button type="button" class="pay${S.ta ? " ta" : ""}" data-pay="${m}" aria-pressed="${S.pay === m}">${m === "UPI" ? (S.ta ? "QR<br>குறியீடு" : "UPI<br>QR") : (S.ta ? "பணம்" : m)}</button>`).join("")}<div class="tot"><b>${rs(amt)}</b></div><button type="button" class="pvb${S.ta ? " ta" : ""}" data-a="preview" aria-label="${S.ta ? "டிக்கெட் முன்னோட்டம்" : "Preview the ticket"}"${S.to == null || (!h && !S.cnt.lug) ? " disabled" : ""}>${ICON.eye}<span>${S.ta ? "பார்" : "Preview"}</span></button><button type="button" class="big" data-a="issue"${S.to == null || (!h && !S.cnt.lug) ? " disabled" : ""}>${S.pay === "UPI" ? (S.ta ? "QR · அச்சிடு" : "QR & print") : (S.ta ? "டிக்கெட் அச்சிடு" : "Print ticket")}</button></div>`;
 }
 function listHtml() {
