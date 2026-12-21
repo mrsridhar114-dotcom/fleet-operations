@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21q">
+<meta name="app-ver" content="2026-12-21r">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -577,7 +577,7 @@ function draw(lines) {
   cv.width = W; cv.height = h + P; g.fillStyle = "#fff"; g.fillRect(0, 0, W, cv.height); g.fillStyle = "#000"; g.textBaseline = "top";
   for (const x of ops) {
     if (x.rule) { g.fillRect(P, x.y, W - 2 * P, 2); continue; }
-    if (x.cols) { for (const c of x.cols) { g.font = font(c.o); const a = c.o.align || "left"; g.textAlign = a; if (c.lines) { c.lines.forEach((l, k) => g.fillText(l, c.x, x.y + k * c.lh)); continue; } g.fillText(c.t, a === "center" ? c.x + c.cw / 2 : a === "right" ? c.x + c.cw : c.x, x.y); } continue; }
+    if (x.cols) { for (const c of x.cols) { g.font = font(c.o); const a = c.o.align || "left", ax = a === "center" ? c.x + c.cw / 2 : a === "right" ? c.x + c.cw : c.x; g.textAlign = a; if (c.lines) { c.lines.forEach((l, k) => g.fillText(l, ax, x.y + k * c.lh)); continue; } g.fillText(c.t, ax, x.y); } continue; }
     g.font = font(x.o);
     if (x.pair) { g.textAlign = "left"; g.fillText(x.pair[0], P, x.y); g.textAlign = "right"; g.fillText(x.pair[1], W - P, x.y); continue; }
     g.textAlign = x.o.align || "left"; g.fillText(x.t, x.o.align === "center" ? W / 2 : x.o.align === "right" ? W - P : P, x.y);
@@ -958,8 +958,9 @@ function collLines() {
     ["", { pair: [L("START", "தொடக்கம்"), `${dmy(d.date)} ${d.startedAt ? hm(new Date(d.startedAt)) : ""}`], size: 17, ta }],
     ["", { pair: [L("END", "முடிவு"), lastAt ? `${dmy(lastAt.slice(0, 10))} ${hm(new Date(lastAt))}` : "-"], size: 17, ta }],
     [L(`TICKET FROM ${no(K[0])} TO ${no(K.at(-1))}`, `டிக்கெட் ${no(K[0])} முதல் ${no(K.at(-1))} வரை`), { size: 19, bold: true, ta }], ["", { rule: true }],
-    ["", { cols: [[L("TRIP", "டிரிப்")], [L("ROUTE", "வழித்தடம்")], [L("PAX", "பயணி"), { align: "right" }], [L("TKTS", "டிக்கெட்"), { align: "right" }], [L("AMOUNT", "தொகை"), { align: "right" }]], size: 16, bold: true, ta, w: W5 }],
-    ...T.map(t => ["", { cols: [[String(t.trip)], [rt(t)], [String(t.pax || 0), { align: "right" }], [String(t.tickets), { align: "right" }], [money(t.amt), { align: "right" }]], size: 18, ta, w: W5, wrap: 1 }])]; // a long route name wraps
+    // Route, passengers and tickets sit in the middle of their columns, right under their headings.
+    ["", { cols: [[L("TRIP", "டிரிப்")], [L("ROUTE", "வழித்தடம்"), { align: "center" }], [L("PAX", "பயணி"), { align: "center" }], [L("TKTS", "டிக்கெட்"), { align: "center" }], [L("AMOUNT", "தொகை"), { align: "right" }]], size: 16, bold: true, ta, w: W5 }],
+    ...T.map(t => ["", { cols: [[String(t.trip)], [rt(t), { align: "center" }], [String(t.pax || 0), { align: "center" }], [String(t.tickets), { align: "center" }], [money(t.amt), { align: "right" }]], size: 18, ta, w: W5, wrap: 1 }])]; // a long route name wraps
   if (!T.length) out.push([L("No trip closed yet", "இன்னும் டிரிப் முடியவில்லை"), { size: 18, align: "center", ta }]);
   out.push(["", { rule: true }], ["", { cols: [[L("CATEGORY", "வகை")], [L("NO", "எண்ணிக்கை"), { align: "right" }], [L("AMOUNT", "தொகை"), { align: "right" }]], size: 16, bold: true, ta, w: W3 }]);
   for (const [c, l, t, f] of [["full", "FULL", "முழு", "fare"], ["half", "HALF", "அரை", "half"], ["stu", "STUDENT", "மாணவர்", "stuFare"], ["lug", "LUGGAGE", "லக்கேஜ்", "lugRate"]])
