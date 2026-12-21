@@ -16,7 +16,7 @@ export function accessOf(owner, rec) {
 const MASTERS = ["buses", "conductors", "ticketRoutes"]; // the office's lists
 
 // What a conductor downloads: the lists he needs, the conductors' own trips, and his own user record (not the admins').
-export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips" ? a.viewer || data?.byAcct === me.id : coll === "appUsers" ? data?.accountId === me.id : coll === "inspLog" ? false : coll === "busLoc" ? a.viewer : true); // the inspection log: admins only; bus locations: the office
+export const ownOnly = (a, coll, data, me) => a.admin || (coll === "ticketTrips" ? a.viewer || data?.byAcct === me.id : coll === "appUsers" ? data?.accountId === me.id : coll === "inspLog" ? false : true); // the inspection log: admins only
 export const readScope = a => a.office || a.viewer ? "all" : "own";
 
 // Each ticket is [no, time, from, to, full, half, student, luggage, amount, UPI, void reason, void time].
@@ -58,12 +58,6 @@ export function canWrite(a, me, op, coll, id, prev, next) {
     if (a.admin) return "";
     if (!a.conductor || op === "delete" || next?.byAcct !== me.id) return no;
     return !prev || same(prev, next) ? "" : no;
-  }
-  // Where each bus is: the machine writes its bus's latest position (one record per bus) during a trip.
-  if (coll === "busLoc") {
-    if (a.admin) return "";
-    if (!a.conductor || op === "delete" || next?.byAcct !== me.id || next?.busId !== id) return no;
-    return "";
   }
   return no; // anything new is not allowed until a rule is added here
 }
