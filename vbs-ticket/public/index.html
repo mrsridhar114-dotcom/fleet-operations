@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21z3">
+<meta name="app-ver" content="2026-12-21z4">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -835,7 +835,7 @@ function drawScreen() {
   else if (S.acc?.conductor && !S._ckOk) v = "home";
   if (v === "home") return app.innerHTML = homeHtml();
   const sub = b?.plate || "";
-  const amt = run && S.acc?.conductor ? "" : run ? `<div class="amt"><b>${rs(x.cash + x.upi)}</b><span>${x.n} tickets · ${x.pax} pax</span></div>` : `<div class="amt"><b>${rs(dayX.cash + dayX.upi)}</b><span>today · ${dayX.n} tickets</span></div>`;
+  const amt = (run || v === "report") && S.acc?.conductor ? "" : run ? `<div class="amt"><b>${rs(x.cash + x.upi)}</b><span>${x.n} tickets · ${x.pax} pax</span></div>` : `<div class="amt"><b>${rs(dayX.cash + dayX.upi)}</b><span>today · ${dayX.n} tickets</span></div>`;
   if (v === "issue") {
     // In Tamil the heading reads in Tamil too: டிரிப் 1 · வேலூர் → அரக்கோணம்.
     const ends = `${stopName(r, d.dir === 1 ? 0 : r.stops.length - 1).split(" ")[0]} → ${stopName(r, d.dir === 1 ? r.stops.length - 1 : 0).split(" ")[0]}`;
