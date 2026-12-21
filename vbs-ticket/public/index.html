@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21t">
+<meta name="app-ver" content="2026-12-21u">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1001,6 +1001,11 @@ function tripRepLines(id, c = curCtx()) {
     ["", { cols: [[L("CASH ", "பணம் ") + money(sum(k => k.pay === "UPI" ? 0 : k.amt))], ["UPI " + money(sum(k => k.pay === "UPI" ? k.amt : 0)), { align: "right" }]], size: 17, ta }]];
   return out;
 }
+// How many days back (today included) the conductor may open: set by the admin, 3 unless changed.
+const repDays = () => Math.min(31, Math.max(1, Math.round(+S.M.settings?.condRepDays || 3)));
+// The report log (Office › Reports › Report log): what the conductor opened or printed, and for which day.
+const repLog = (action) => { const k = (COND_REPORTS.find(([x]) => x === S.repSel) || COND_REPORTS[0])[1], c = repCtx(), t = S.repSel === "trip" ? c?.closed.find(x => x.id === S.repTrip) || c?.closed.at(-1) : null;
+  ckLog(`${action} ${k.toLowerCase()}`, `for ${dmy(S.repDate || todayISO())}${t ? ` · trip ${t.trip}` : ""}`, "report"); };
 const condRepLines = () => { const c = repCtx() || curCtx(); return S.repSel === "trip" ? tripRepLines(S.repTrip, c) : collLines(c); };
 function reportHtml() {
   if (S.acc?.conductor) {
@@ -1010,11 +1015,11 @@ function reportHtml() {
     if (!R.length) return `<div class="card"><p class="sub">${L("No reports are turned on. Ask the office.", "எந்த அறிக்கையும் இயக்கப்படவில்லை. அலுவலகத்தைக் கேட்கவும்.")}</p></div>`;
     if (!R.some(([k]) => k === S.repSel)) S.repSel = R[0][0];
     // A date of the last 7 days kept on this machine; today and (trip report) the last closed trip first.
-    const today = todayISO(); if (!S.repDate) S.repDate = today;
+    const today = todayISO(); if (!S.repDate || S.repDate < shiftDay(today, -(repDays() - 1))) S.repDate = today;
     const c = repCtx(); if (!c) { loadRepDay(S.repDate).then(paint); return `<div class="card"><p class="sub">${L("Loading…", "ஏற்றுகிறது…")}</p></div>`; }
     const TT = c.closed;
     if (S.repSel === "trip" && !TT.some(t => t.id === S.repTrip)) S.repTrip = TT.at(-1)?.id;
-    const dates = Array.from({ length: 7 }, (_, i) => shiftDay(today, -i));
+    const dates = Array.from({ length: repDays() }, (_, i) => shiftDay(today, -i));
     const dsel = `<label class="fr" for="repDate" style="margin-bottom:6px"><span>${L("Date", "தேதி")}</span><select id="repDate">${dates.map((x, i) => `<option value="${x}"${x === S.repDate ? " selected" : ""}>${dmy(x)}${i === 0 ? L(" · today", " · இன்று") : ""}</option>`).join("")}</select></label>`;
     const tiles = R.length > 1 ? `<div class="rtiles">${R.map(([k, en, ta]) => `<button type="button" class="tile${k === S.repSel ? " pri" : ""}" data-rep="${k}" aria-pressed="${k === S.repSel}"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : en}</b></button>`).join("")}</div>` : "";
     const many = new Set(TT.map(t => t.busId + "|" + (t.dn || 1))).size > 1;
@@ -1213,8 +1218,8 @@ function viewerDay() {
    The reports of the old ticket machines, worked out from the trips of one day (closed and running), for the office and
    the viewer: Trip details, Day report, Fare-wise, Ticket summary (stage-wise), Ticket list (invoice details) and Luggage.
    Duty is the old "schedule" (SCH): a bus's first duty of the day is duty 1. Voided tickets are left out of the counts. */
-const REPORTS = [["live", "Machine live"], ["trips", "Trip details"], ["day", "Day report"], ["fare", "Fare-wise report"], ["stage", "Ticket summary (stage-wise)"], ["list", "Ticket list (invoice details)"], ["lug", "Luggage details"], ["insp", "Inspection access log"], ["send", "Send to office log"]];
-const repKinds = () => REPORTS.filter(r => !["insp", "send"].includes(r[0]) || S.acc?.admin); // the inspection log is for admins only
+const REPORTS = [["live", "Machine live"], ["trips", "Trip details"], ["day", "Day report"], ["fare", "Fare-wise report"], ["stage", "Ticket summary (stage-wise)"], ["list", "Ticket list (invoice details)"], ["lug", "Luggage details"], ["insp", "Inspection access log"], ["send", "Send to office log"], ["replog", "Report log"]];
+const repKinds = () => REPORTS.filter(r => !["insp", "send", "replog"].includes(r[0]) || S.acc?.admin); // the inspection log is for admins only
 const repState = () => S.rep ||= { kind: "live", date: todayISO(), bus: "", dn: "", trip: "", duty: "" };
 // The duties of a day (bus and duty number), each with the time its first trip started: the Day report's "Duty time".
 function repDuties(date, bus) {
@@ -1240,6 +1245,7 @@ function repData() {
   if (R.kind === "live") return liveData(T, ok, sum);
   if (R.kind === "insp") return inspLogData(R);
   if (R.kind === "send") return sendLogData(R);
+  if (R.kind === "replog") return repLogData(R);
   if (R.kind === "trips") return [{ cols: ["Bus", "Route", "Duty", "Trip", "U/D", "First ticket", "Last ticket", "Tickets", "Amount"], num: [2, 3, 5, 6, 7, 8],
     rows: T.map(t => [t.busPlate, (routeOf(t.routeId)?.name || t.routeName) + live(t), t.dn || 1, t.trip, t.dir === -1 ? "D" : "U", tkNo({ no: t.firstNo }), tkNo({ no: t.lastNo }), t.tickets, t.amt]),
     foot: ["Total", "", "", "", "", "", "", sum(T, t => t.tickets || 0), sum(T, t => t.amt || 0)] }];
@@ -1287,6 +1293,15 @@ function sendLogData(R) {
       rows: G.map(g => [g.plate, g.dn, ...cnt(g.L)]), hl: G.map((g, i) => cnt(g.L)[1] + cnt(g.L)[2] ? i : -1).filter(i => i >= 0), foot: ["Total", "", ...cnt(E)] },
     { title: "Every answer", nw: true, cols: ["Time", "Bus", "Duty", "Choice", "When"], num: [2], rows: E.map(e => [e.time, e.busPlate || "-", e.dn || 1, e.action, e.detail]), hl: E.map((e, i) => bad(e) ? i : -1).filter(i => i >= 0), foot: [] }];
 }
+// Report log: for each bus and duty, how often the conductor opened and printed each report, and for which days.
+function repLogData(R) {
+  const E = (S.M.inspLog || []).filter(e => e.kind === "report" && !e.train && e.date === R.date && (!R.bus || e.busId === R.bus)).sort((a, b) => String(a.at).localeCompare(String(b.at))), by = new Map();
+  for (const e of E) { const k = (e.busPlate || "-") + "|" + (e.dn || 1); if (!by.has(k)) by.set(k, { plate: e.busPlate || "-", dn: e.dn || 1, L: [] }); by.get(k).L.push(e); }
+  const cnt = L => [L.filter(e => /^Viewed collection/.test(e.action)).length, L.filter(e => /^Viewed trip/.test(e.action)).length, L.filter(e => /^Printed/.test(e.action)).length, new Set(L.map(e => (e.detail.match(/for (\S+)/) || [])[1]).filter(Boolean)).size];
+  const G = [...by.values()], old = e => !e.detail.includes("for " + dmy(R.date));
+  return [{ title: "Summary", nw: true, cols: ["Bus", "Duty", "Collection views", "Trip report views", "Prints", "Days looked at"], num: [1, 2, 3, 4, 5], rows: G.map(g => [g.plate, g.dn, ...cnt(g.L)]), foot: ["Total", "", ...cnt(E)] },
+    { title: "Every action", nw: true, cols: ["Time", "Bus", "Duty", "Action", "Report of"], num: [2], rows: E.map(e => [e.time, e.busPlate || "-", e.dn || 1, e.action, e.detail.replace(/^for /, "")]), hl: E.map((e, i) => old(e) ? i : -1).filter(i => i >= 0), foot: [] }];
+}
 const dutyLabel = g => !g ? "" : `${g.at ? hm(new Date(g.at)) : "--:--"} · Duty ${g.dn}${S.rep?.bus ? "" : " · " + g.plate}`;
 // Machine live: the day's trips with their collection; then, for the trip running now, the passengers on the bus at the
 // current stage and those getting off at the next one; then each stage of the trip with boarding, alighting and the
@@ -1312,10 +1327,10 @@ function liveData(T, ok, sum) {
 function repHead() {
   const R = repState(), bus = R.bus ? (S.M.buses.find(b => b.id === R.bus)?.plate || (S.M.trips || []).find(t => t.busId === R.bus)?.busPlate || "") : "All buses";
   if (R.kind === "live") { const b = liveBus(); return [dmy(todayISO()), S.M.buses.find(x => x.id === b)?.plate || (S.M.trips || []).find(t => t.busId === b)?.busPlate || "No bus out today", "refreshes by itself"].join(" · "); }
-  return [dmy(R.date), bus, ...(["trips", "day", "insp", "send"].includes(R.kind) ? [] : [R.dn ? "Duty " + R.dn : "All duties", R.trip ? "Trip " + R.trip : "All trips"]), ...(R.kind === "day" && R.duty ? [dutyLabel(repDuties(R.date, R.bus).find(g => g.k === R.duty))] : [])].join(" · ");
+  return [dmy(R.date), bus, ...(["trips", "day", "insp", "send", "replog"].includes(R.kind) ? [] : [R.dn ? "Duty " + R.dn : "All duties", R.trip ? "Trip " + R.trip : "All trips"]), ...(R.kind === "day" && R.duty ? [dutyLabel(repDuties(R.date, R.bus).find(g => g.k === R.duty))] : [])].join(" · ");
 }
 function reportsHtml() {
-  const R = repState(), live = R.kind === "live", day = (S.M.trips || []).filter(t => t.date === (live ? todayISO() : R.date)), byTrip = !["trips", "day", "live", "insp", "send"].includes(R.kind);
+  const R = repState(), live = R.kind === "live", day = (S.M.trips || []).filter(t => t.date === (live ? todayISO() : R.date)), byTrip = !["trips", "day", "live", "insp", "send", "replog"].includes(R.kind);
   const buses = [...new Map([...S.M.buses.map(b => [b.id, b.plate]), ...day.map(t => [t.busId, t.busPlate])]).entries()];
   const inBus = day.filter(t => !R.bus || t.busId === R.bus), dns = [...new Set(inBus.map(t => t.dn || 1))].sort((a, b) => a - b), trips = [...new Set(inBus.filter(t => !R.dn || String(t.dn || 1) === R.dn).map(t => t.trip))].sort((a, b) => a - b);
   const sel = (id, lab, v, opts) => `<label class="fr" for="${id}"><span>${lab}</span><select id="${id}"><option value="">All</option>${opts.map(([k, l]) => `<option value="${esc(k)}"${String(k) === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
@@ -1445,6 +1460,7 @@ function condViewCard() {
 function condRepCard() {
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Conductor reports</h3>
     <p class="sub">The reports the conductor can see and print under Print report on the machine.</p>
+    <label class="fr" for="repDaysIn"><span>Days the conductor can open (today included)</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input id="repDaysIn" type="number" min="1" max="31" inputmode="numeric" value="${repDays()}" style="width:80px;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px"><button type="button" class="btn dark" data-a="repdays">Save</button></span></label>
     ${COND_REPORTS.map(([k, en, ta]) => { const on = S.M.settings?.condReports?.[k] !== false; return `<div class="lg"><div class="i"><b>${en} · ${ta}: ${on ? "Shown" : "Hidden"}</b><span>${k === "coll" ? "The day's closed trips, categories and total." : "Every ticket of one closed trip (pick the trip)."}</span></div><button type="button" class="btn${on ? "" : " dark"}" data-crep="${k}">${on ? "Hide" : "Show"}</button></div>`; }).join("")}</div>`;
 }
 // The app's main colour for every machine and screen.
@@ -1801,7 +1817,7 @@ document.addEventListener("click", async e => {
   const D = b.dataset;
   try {
     if (D.v === "insp" && S.acc?.conductor && !S._ckOk) { checkerPin(); return; }
-    if (D.v) { if (D.v === "close") S.closeFrom = S.view; if (D.v === "report") { S.repDate = todayISO(); S.repTrip = null; } S.view = D.v; paint(); return; } // reports open on today
+    if (D.v) { if (D.v === "close") S.closeFrom = S.view; if (D.v === "report") { S.repDate = todayISO(); S.repTrip = null; } S.view = D.v; paint(); if (D.v === "report" && S.acc?.conductor && condReports().length) { if (!condReports().some(([k]) => k === S.repSel)) S.repSel = condReports()[0][0]; repLog("Viewed"); } return; } // reports open on today
     if (D.to != null) { const r = routeOf(S.duty.routeId); if (!r || fareOf(r, S.duty.at, +D.to) == null) { toast("Fare not entered for this stop. Ask the office."); return; } S.to = +D.to; if (!heads(S.cnt) && !S.cnt.lug) S.cnt.full = 1; paint(); return; }
     if (D.p) { S.cnt[D.p]++; paint(); return; }
     if (D.m) { S.cnt[D.m] = Math.max(0, S.cnt[D.m] - 1); paint(); return; }
@@ -1816,7 +1832,7 @@ document.addEventListener("click", async e => {
     if (D.redit) { openRoute(clone(routeOf(D.redit))); return; }
     if (D.smain != null) { readRoute(); const st = S.office.edit.stops[+D.smain]; if (st) st.m = !st.m; paint(); document.querySelector(`[data-smain="${D.smain}"]`)?.focus(); return; }
     if (D.sdel != null) { readRoute(); const i = +D.sdel, n = S.office.edit.stops.length; S.office.edit.stops.splice(i, 1); remapFares([...Array(n).keys()].map(k => k < i ? k : k > i ? k - 1 : -1)); paint(); return; }
-    if (D.rep) { S.repSel = D.rep; S.repTrip = null; paint(); return; }
+    if (D.rep) { S.repSel = D.rep; S.repTrip = null; paint(); repLog("Viewed"); return; }
     if (D.crep) { if (!S.acc?.admin) return; const cur = { ...(S.M.settings?.condReports || {}) }; cur[D.crep] = cur[D.crep] === false; await saveSettings({ condReports: cur }); toast(`${COND_REPORTS.find(([k]) => k === D.crep)[1]}: ${cur[D.crep] ? "shown" : "hidden"} for the conductor.`); paint(); return; }
     if (D.theme) { if (!S.acc?.admin) return; await setTheme(D.theme); return; }
     if (D.bdel) { await S.db.collection("buses").doc(D.bdel).delete(); paint(); return; }
@@ -1854,8 +1870,8 @@ document.addEventListener("click", async e => {
     else if (a === "endduty" && S.acc?.conductor) { b.disabled = true; const cv = (S._closed || []).length ? draw(collLines()) : null, x = cv ? officeShare("day") : null; S._lastEnded = { ...S.duty, idle: true };
       await endDuty(); if (cv) { autoPrint(cv); offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed", "after closing the day"); } else toast(S.ta ? "டியூட்டி முடிந்தது" : "Day closed"); }
     else if (a === "endduty") { dialog(`<h2>Close the day?</h2><p class="sub">The tickets stay on this phone and on the office server.${S.trip.filter(t => !t.void).length ? "The open trip still has tickets: close it first so it is counted in the trip sheet." : ""}</p><div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Close the day</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = async () => { close(); const x = S.acc?.conductor && (S._closed || []).length ? officeShare("day") : null; S._lastEnded = { ...S.duty, idle: true }; await endDuty(); if (x) offerSend(x, S.ta ? "டியூட்டி முடிந்தது" : "Day closed", "after closing the day"); }; }); }
-    else if (a === "sendcoll") { ckLog("Send to office", "from Print report", "send"); sendOffice(officeShare("now")); }
-    else if (a === "printcoll") { const note = await printCanvas(draw(S.acc?.conductor ? condRepLines() : collLines()), true); if (note) toast(note, 4000); }
+    else if (a === "sendcoll") { ckLog("Send to office", "from Print report", "send"); repLog("Sent to office"); sendOffice(officeShare("now")); }
+    else if (a === "printcoll") { if (S.acc?.conductor) repLog("Printed"); const note = await printCanvas(draw(S.acc?.conductor ? condRepLines() : collLines()), true); if (note) toast(note, 4000); }
     else if (a === "printday") { const note = await printCanvas(draw(dayLines()), true); if (note) toast(note, 4000); }
     else if (a === "viewday") viewSlip(dayLines(), S.ta ? "நாள் சுருக்கம்" : "Day summary");
     else if (a === "viewcur" && !S.acc?.conductor) viewSlip(tripLines(tripDoc("open")), S.ta ? `டிரிப் ${S.duty.trip} சுருக்கம்` : `Trip ${S.duty.trip} summary`);
@@ -1919,6 +1935,8 @@ document.addEventListener("click", async e => {
     else if (a === "inbustoggle") { if (!S.acc?.admin) return; const on = S.M.settings?.showInBus !== false; b.disabled = true; try { await saveSettings({ showInBus: !on }); toast(on ? "Passengers in bus is now hidden from the conductor." : "Passengers in bus is now shown to the conductor."); paint(); } finally { b.disabled = false; } }
     else if (a === "trainon") trainOn();
     else if (a === "trainoff") { dialog(`<h2>${S.ta ? "பயிற்சி முறையை நிறுத்தவா?" : "Leave training mode?"}</h2><p class="sub">${S.ta ? "பயிற்சி டிக்கெட்டுகள் இந்த மெஷினிலிருந்து நீக்கப்படும்." : "The training tickets are cleared from this machine. The admin removes them from the office."}</p><div class="row"><button type="button" class="btn" data-x>${S.ta ? "ரத்து" : "Cancel"}</button><button type="button" class="btn dark" data-ok>${S.ta ? "நிறுத்து" : "Leave training"}</button></div>`, (d, close) => { d.querySelector("[data-x]").onclick = close; d.querySelector("[data-ok]").onclick = () => { close(); trainOff(); }; }); }
+    else if (a === "repdays") { if (!S.acc?.admin) return; const n = Math.round(+$("repDaysIn").value); if (!(n >= 1 && n <= 31)) return toast("Enter 1 to 31 days.");
+      await saveSettings({ condRepDays: n }); toast(`The conductor can open the last ${n} day${n === 1 ? "" : "s"}.`); paint(); }
     else if (a === "trtoggle") { if (!S.acc?.admin) return; const on = !!S.M.settings?.trainEnabled; b.disabled = true; try { await saveSettings({ trainEnabled: !on }); toast(on ? "Training mode is hidden on the machines." : "Training mode now shows on the machines."); paint(); } finally { b.disabled = false; } }
     else if (a === "trpinset") { const v = $("newTrPin").value.trim(); if (!/^\d{2}$/.test(v)) return toast("The training PIN is 2 digits.");
       b.disabled = true; try { const salt = hexOf(crypto.getRandomValues(new Uint8Array(16))), it = 150000; await saveSettings({ trainPin: { s: salt, it, h: await pinHash(v, salt, it) } }); toast("Training PIN saved."); paint(); } finally { b.disabled = false; } }
@@ -2059,8 +2077,8 @@ document.addEventListener("submit", async e => {
   } catch (er) { toast("Couldn't save: " + (er?.message || er), 4200); }
 });
 document.addEventListener("change", async e => {
-  if (e.target.id === "repTrip") { S.repTrip = e.target.value; paint(); return; }
-  if (e.target.id === "repDate") { S.repDate = e.target.value; S.repTrip = null; if (S.repDate !== todayISO()) await loadRepDay(S.repDate); paint(); return; }
+  if (e.target.id === "repTrip") { S.repTrip = e.target.value; paint(); repLog("Viewed"); return; }
+  if (e.target.id === "repDate") { S.repDate = e.target.value; S.repTrip = null; if (S.repDate !== todayISO()) await loadRepDay(S.repDate); paint(); repLog("Viewed"); return; }
   if (e.target.id === "thCustom") { if (S.acc?.admin) await setTheme(e.target.value); return; }
   const t = e.target;
   if (t.id === "fareFile" && t.files?.[0]) { readRoute(); await fareUpload(t.files[0]); t.value = ""; return; }
