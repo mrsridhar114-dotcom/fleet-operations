@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21u">
+<meta name="app-ver" content="2026-12-21v">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1002,6 +1002,8 @@ function tripRepLines(id, c = curCtx()) {
   return out;
 }
 // How many days back (today included) the conductor may open: set by the admin, 3 unless changed.
+// The day of the week for a date, in the machine's language.
+const dayName = iso => { const w = new Date(iso + "T12:00:00").getDay(); return (S.ta ? ["ஞாயிறு", "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"] : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])[w]; };
 const repDays = () => Math.min(31, Math.max(1, Math.round(+S.M.settings?.condRepDays || 3)));
 // The report log (Office › Reports › Report log): what the conductor opened or printed, and for which day.
 const repLog = (action) => { const k = (COND_REPORTS.find(([x]) => x === S.repSel) || COND_REPORTS[0])[1], c = repCtx(), t = S.repSel === "trip" ? c?.closed.find(x => x.id === S.repTrip) || c?.closed.at(-1) : null;
@@ -1020,7 +1022,7 @@ function reportHtml() {
     const TT = c.closed;
     if (S.repSel === "trip" && !TT.some(t => t.id === S.repTrip)) S.repTrip = TT.at(-1)?.id;
     const dates = Array.from({ length: repDays() }, (_, i) => shiftDay(today, -i));
-    const dsel = `<label class="fr" for="repDate" style="margin-bottom:6px"><span>${L("Date", "தேதி")}</span><select id="repDate">${dates.map((x, i) => `<option value="${x}"${x === S.repDate ? " selected" : ""}>${dmy(x)}${i === 0 ? L(" · today", " · இன்று") : ""}</option>`).join("")}</select></label>`;
+    const dsel = `<label class="fr" for="repDate" style="margin-bottom:6px"><span>${L("Date", "தேதி")}</span><select id="repDate">${dates.map((x, i) => `<option value="${x}"${x === S.repDate ? " selected" : ""}>${dmy(x)} - ${dayName(x)}${i === 0 ? L(" (today)", " (இன்று)") : ""}</option>`).join("")}</select></label>`;
     const tiles = R.length > 1 ? `<div class="rtiles">${R.map(([k, en, ta]) => `<button type="button" class="tile${k === S.repSel ? " pri" : ""}" data-rep="${k}" aria-pressed="${k === S.repSel}"><b${S.ta ? ' class="ta"' : ""}>${S.ta ? ta : en}</b></button>`).join("")}</div>` : "";
     const many = new Set(TT.map(t => t.busId + "|" + (t.dn || 1))).size > 1;
     const pick = dsel + (S.repSel === "trip" ? (TT.length ? `<label class="fr" for="repTrip" style="margin-bottom:6px"><span>${L("Trip", "டிரிப்")}</span><select id="repTrip">${TT.map(t => `<option value="${esc(t.id)}"${t.id === S.repTrip ? " selected" : ""}>${L("Trip", "டிரிப்")} ${t.trip}${many ? ` · ${esc(busOf(t.busId)?.plate || t.busPlate || "")}${(t.dn || 1) > 1 ? ` · ${L("duty", "டியூட்டி")} ${t.dn}` : ""}` : ""}</option>`).join("")}</select></label>` : `<p class="sub">${L("No closed trips on this day.", "இந்த நாளில் முடிந்த டிரிப் இல்லை.")}</p>`) : "");
