@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21z6">
+<meta name="app-ver" content="2026-12-21z7">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -1220,7 +1220,7 @@ function officeHtml() {
     <button type="button" class="btn" data-v="home">Back to the home screen</button></main>`;
 }
 /* ================= viewer (read only) =================
-   A viewer signs in with their own 6-digit PIN and sees, read only, on their own phone: Today (the day at a glance),
+   A viewer signs in with their own 4-digit PIN and sees, read only, on their own phone: Today (the day at a glance),
    Live (each running bus, and its conductor's screen as he sees it), Cash (which buses closed the day and the cash each
    conductor hands over), Compare (by bus, route or conductor against an earlier day) and Alerts. Tabs at the bottom; the
    தமிழ் switch at the top. What the viewer opens goes to the viewer access log (Office › Settings › Viewers). */
@@ -1679,12 +1679,12 @@ function usersCard() {
     return `<div class="lg${u.status === "Inactive" ? " void" : ""}"><div class="i"><b>${esc(u.name || "")} · ${esc(u.role)}</b><span>${esc(u.login || u.email || "")}${u.status === "Inactive" ? " · turned off" : ""}${vw ? ` · ${u.pinAt ? `PIN set ${dmy(u.pinAt.slice(0, 10))}` : `<b class="warnt">no PIN yet: can't sign in</b>`}${ls ? ` · last seen ${dmy(ls.date)} ${esc(ls.time)}` : ""}` : ""}</span></div>
       ${vw ? (u.accountId ? `<button type="button" class="btn sm${u.pinAt ? "" : " dark"}" data-uvpin="${esc(u.id)}">${u.pinAt ? "New PIN" : "Set PIN"}</button>` : "") : u.login ? `<button type="button" class="btn sm" data-upw="${esc(u.id)}">New password</button>` : ""}<button type="button" class="btn sm" data-uon="${esc(u.id)}">${u.status === "Inactive" ? "Turn on" : "Turn off"}</button></div>`; };
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h3>Users and viewers</h3>
-    <p class="sub"><b>Admin</b> signs in with a user ID and password and can do everything. <b>Viewer · பார்வையாளர்</b> signs in with their own 6-digit PIN (the user ID only the first time on a phone) and sees collections, buses and the conductors' screens, read only. These are not Fleet Operations logins.</p>
+    <p class="sub"><b>Admin</b> signs in with a user ID and password and can do everything. <b>Viewer · பார்வையாளர்</b> signs in with their own 4-digit PIN (the user ID only the first time on a phone) and sees collections, buses and the conductors' screens, read only. These are not Fleet Operations logins.</p>
     ${U.map(row).join("") || `<p class="sub">No users yet.</p>`}
     <h3 style="margin-top:6px">Add a user</h3>
     <div class="grid2"><label class="f" for="nuName">Name<input id="nuName" maxlength="60"></label><label class="f" for="nuLogin">User ID<input id="nuLogin" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. RAVI2"></label>
       <label class="f" for="nuRole">Role<select id="nuRole"><option value="Viewer">Viewer · read only</option><option value="Admin">Admin · everything</option></select></label>
-      <label class="f" for="nuPin" id="nuPinL">6-digit PIN<input id="nuPin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="e.g. 470812"></label>
+      <label class="f" for="nuPin" id="nuPinL">4-digit PIN<input id="nuPin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="e.g. 4708"></label>
       <label class="f" for="nuPw" id="nuPwL" hidden>Starting password<input id="nuPw" type="text" autocomplete="off" autocapitalize="off" maxlength="64"></label></div>
     <p class="sub" style="margin:0">Give the viewer their user ID and PIN in person. An admin chooses their own password at the first sign-in.</p>
     <button type="button" class="btn dark" data-a="uadd">Add user</button><div id="nuMsg"></div>
@@ -2088,11 +2088,11 @@ document.addEventListener("click", async e => {
       if (u.accountId === S.me.id && u.status !== "Inactive") return toast("You can't turn off your own login");
       await S.db.collection("appUsers").doc(u.id).update({ status: u.status === "Inactive" ? "Active" : "Inactive" }); paint(); return; }
     if (D.uvpin) { const u = (S.M.users || []).find(x => x.id === D.uvpin); if (!u) return;
-      dialog(`<h2>${u.pinAt ? "New PIN" : "Set PIN"} · ${esc(u.name)}</h2><p class="sub">6 digits. ${esc(u.name)} signs in as Viewer with it. Give it to them in person.</p><label class="f" for="vpIn">6-digit PIN<input id="vpIn" inputmode="numeric" maxlength="6" autocomplete="off"></label><div data-m></div>
+      dialog(`<h2>${u.pinAt ? "New PIN" : "Set PIN"} · ${esc(u.name)}</h2><p class="sub">4 digits. ${esc(u.name)} signs in as Viewer with it. Give it to them in person.</p><label class="f" for="vpIn">4-digit PIN<input id="vpIn" inputmode="numeric" maxlength="4" autocomplete="off"></label><div data-m></div>
         <div class="row"><button type="button" class="btn" data-x>Cancel</button><button type="button" class="btn dark" data-ok>Save PIN</button></div>`, (d, close) => {
         d.querySelector("[data-x]").onclick = close;
         d.querySelector("[data-ok]").onclick = async () => { const pin = d.querySelector("#vpIn").value.trim(), m = d.querySelector("[data-m]");
-          if (!/^\d{6}$/.test(pin)) { m.innerHTML = `<div class="msg bad">Enter 6 digits.</div>`; return; }
+          if (!/^\d{4}$/.test(pin)) { m.innerHTML = `<div class="msg bad">Enter 4 digits.</div>`; return; }
           try { await api("auth", { action: "viewerset", account: u.accountId, pin }); await S.db.collection("appUsers").doc(u.id).set({ ...u, pinAt: nowISO() }); close(); toast(`PIN saved for ${u.name}`); paint(); }
           catch (er) { m.innerHTML = `<div class="msg bad">${esc(er.message)}</div>`; } };
       }); return; }
@@ -2183,7 +2183,7 @@ document.addEventListener("click", async e => {
         try { const r = await api("link", { op: "purge" }); close(); toast(`${r.removed} ticket record${r.removed === 1 ? "" : "s"} removed from Fleet Operations`, 4000); }
         catch (er) { ev.target.disabled = false; d.querySelector("h2").insertAdjacentHTML("afterend", `<div class="msg bad">${esc(er.message)}</div>`); } }; });
     else if (a === "uadd") { const name = $("nuName").value.trim(), login = $("nuLogin").value.trim(), pw = $("nuPw").value, pin = $("nuPin").value.trim(), role = $("nuRole").value === "Admin" ? "Admin" : "Viewer", m = $("nuMsg");
-      if (!name || !login || (role === "Admin" ? !pw : !/^\d{6}$/.test(pin))) { m.innerHTML = `<div class="msg bad">Enter the name, a user ID and ${role === "Admin" ? "a starting password" : "a 6-digit PIN"}.</div>`; return; }
+      if (!name || !login || (role === "Admin" ? !pw : !/^\d{4}$/.test(pin))) { m.innerHTML = `<div class="msg bad">Enter the name, a user ID and ${role === "Admin" ? "a starting password" : "a 4-digit PIN"}.</div>`; return; }
       b.disabled = true;
       try { const r = await api("auth", role === "Admin" ? { action: "idset", login, name, password: pw } : { action: "viewerset", login, name, pin });
         const old = (S.M.users || []).find(u => u.accountId === r.id), id = old?.id || "u" + uid();

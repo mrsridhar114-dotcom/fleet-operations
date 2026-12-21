@@ -136,7 +136,7 @@ html.fo-boot.fo-login body::before{content:none}`;
     return ui;
   }
   // The start screen: Conductor (the one PIN the admin set for all conductors), Viewer (user ID the first time on a phone,
-  // then only their own 6-digit PIN) or Admin (user ID and password). The very first time, the admin is set up with the
+  // then only their own 4-digit PIN) or Admin (user ID and password). The very first time, the admin is set up with the
   // user ID written in Vercel's OWNER_EMAILS setting.
   function showLogin() {
     document.documentElement.classList.add("fo-login");
@@ -183,7 +183,7 @@ html.fo-boot.fo-login body::before{content:none}`;
       const VKEY = "vt-viewer", vMe = () => { try { return JSON.parse(localStorage.getItem(VKEY) || "null"); } catch { return null; } };
       const viewerPin = (login, name, remember) => {
         show("pin");
-        pinPad({ title: name ? `Welcome back, ${name.split(/\s+/)[0]}` : "Viewer · பார்வையாளர்", sub: "Enter your 6-digit PIN", len: 6,
+        pinPad({ title: name ? `Welcome back, ${name.split(/\s+/)[0]}` : "Viewer · பார்வையாளர்", sub: "Enter your 4-digit PIN", len: 4,
           links: [...(name ? [[`Not ${name.split(/\s+/)[0]}? Change viewer`, () => { try { localStorage.removeItem(VKEY); } catch {} document.getElementById("foPin")?.remove(); openViewer(); }]] : []), ["Back", () => { document.getElementById("foPin")?.remove(); show("start"); }]],
           onDone: async (pin, ui) => {
             try { const r = await api("auth", { action: "viewerpin", login, pin, remember }); try { localStorage.setItem(VKEY, JSON.stringify({ login: r.login || login, name: r.name || "", remember })); } catch {} setLast("viewer"); location.reload(); }
