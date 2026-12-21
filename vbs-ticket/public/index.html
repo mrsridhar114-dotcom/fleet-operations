@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21zd">
+<meta name="app-ver" content="2026-12-21ze">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -436,14 +436,17 @@ async function loadDay() {
 }
 const tripTot = L => { const v = L.filter(x => !x.void); return { n: v.length, pax: v.reduce((a, x) => a + heads(x.cnt), 0), cash: v.filter(x => x.pay === "Cash").reduce((a, x) => a + x.amt, 0), upi: v.filter(x => x.pay === "UPI").reduce((a, x) => a + x.amt, 0), voids: L.length - v.length }; };
 const tripsKey = (date, bus) => (S.train ? "ttrips-" : "trips-") + date + "-" + bus; // training trips are kept apart
-async function closedTrips() { return ((await kvGet(tripsKey(todayISO(), S.duty?.busId || ""), [])) || []).filter(t => (t.dn || 1) === (S.duty?.dn || 1)); }
+// The closed trips this machine keeps for a bus and day, one per trip id (the last copy wins), so a trip saved twice
+// (a close that was retried) is counted once.
+async function tripList(date, busId) { const m = new Map(); for (const t of (await kvGet(tripsKey(date, busId), [])) || []) { m.delete(t.id); m.set(t.id, t); } return [...m.values()]; }
+async function closedTrips() { return (await tripList(todayISO(), S.duty?.busId || "")).filter(t => (t.dn || 1) === (S.duty?.dn || 1)); }
 // Trip n of this duty in the bus's Fleet Operations trip sheet: after the trips of earlier duties today.
 const sheetNo = () => (S.duty?.base || 0) + (S.duty?.trip || 0);
 async function startDuty(f) {
   const r = routeOf(f.routeId), dir = f.from === "b" ? -1 : 1, date = todayISO();
   // A duty starts at Trip 1. A later duty on the same bus today is duty 2, 3…: its trips get their own ids, and in the
   // trip sheet they come after the trips already there.
-  const prev = [...(S.train ? S.M.trainTrips || [] : S.M.trips || []).filter(x => x.busId === f.busId && x.date === date), ...((await kvGet(tripsKey(date, f.busId), [])) || [])];
+  const prev = [...(S.train ? S.M.trainTrips || [] : S.M.trips || []).filter(x => x.busId === f.busId && x.date === date), ...(await tripList(date, f.busId))];
   const dn = prev.length ? Math.max(...prev.map(x => x.dn || 1)) + 1 : 1, base = Math.max(0, ...prev.map(x => x.sheetTrip || x.trip || 0));
   S.duty = { byAcct: S.me?.id || "", date, busId: f.busId, routeId: f.routeId, conductorId: f.conductorId || "", conductorName: f.conductorName || "", trip: 1, dn, base, dir, at: dir === 1 ? 0 : r.stops.length - 1, startedAt: nowISO(), ...(S.train ? { train: true } : {}) };
   await kvSet("duty", S.duty); S.to = null; S.cnt = ZERO(); S.passType = ""; S.view = "issue"; await loadDay(); paint();
@@ -513,7 +516,7 @@ function expandTrip(tr) {
 }
 async function closeTrip() {
   const d = S.duty, r = routeOf(d.routeId), doc = tripDoc("closed"), tripId = doc.id;
-  const key = tripsKey(d.date, d.busId), list = await kvGet(key, []); list.push({ ...doc, tk: undefined }); await kvSet(key, list);
+  const key = tripsKey(d.date, d.busId), list = (await tripList(d.date, d.busId)).filter(t => t.id !== tripId); list.push({ ...doc, tk: undefined }); await kvSet(key, list);
   await queue({ key: "trip:" + tripId, op: "set", coll: "ticketTrips", id: tripId, data: doc }, true); // the server sends the amount to Fleet Operations
   // Between trips: the next one starts only when the conductor chooses its starting place (home screen › Start a trip).
   d.lastClosed = { ...doc, tk: undefined, endAt: d.at, endName: r.stops[d.at]?.n || "" }; d.trip++; d.idle = true; d.insp = []; await kvSet("duty", d);
@@ -1021,7 +1024,7 @@ const eyeBtn = (a, what) => `<button type="button" class="eyeb" data-a="${a}" ar
 // The report's day: today's duty, or (from the date list) a day of the last week kept on this machine.
 const curCtx = () => ({ date: S.duty?.date || todayISO(), startedAt: S.duty?.startedAt, closed: S._closed || [], day: S.day });
 async function loadRepDay(date) {
-  const T = []; for (const b of S.M.buses) T.push(...(((await kvGet(tripsKey(date, b.id), [])) || [])));
+  const T = []; for (const b of S.M.buses) T.push(...(await tripList(date, b.id)));
   const all = (await IDB.byDate(date).catch(() => [])).filter(k => !!k.train === !!S.train && T.some(t => t.busId === k.busId && (t.dn || 1) === (k.dn || 1) && t.trip === k.trip));
   T.sort((a, b) => String(a.closedAt).localeCompare(String(b.closedAt)));
   S.repCtx = { date, startedAt: T.map(t => t.openedAt).filter(Boolean).sort()[0], closed: T, day: all, loaded: true };
