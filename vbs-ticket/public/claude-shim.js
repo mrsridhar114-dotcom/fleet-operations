@@ -12,7 +12,7 @@
   const bootCss = document.createElement("style");
   bootCss.textContent = `html.fo-boot,html.fo-boot body{background:#0a1f16!important}
 html.fo-boot body>*:not(#foLogin):not(#foPin){visibility:hidden!important}
-html.fo-boot body::before{content:"VBS";position:fixed;inset:0;z-index:9990;display:grid;place-items:center;color:#dbe4ec;font:700 26px/1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.02em}
+html.fo-boot body::before{content:"VBS";position:fixed;top:0;right:0;bottom:0;left:0;z-index:9990;display:grid;align-items:center;justify-items:center;place-items:center;color:#dbe4ec;font:700 26px/1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.02em}
 html.fo-boot.fo-login body::before{content:none}`;
   document.head.appendChild(bootCss);
   let bootDone = false;
@@ -86,15 +86,15 @@ html.fo-boot.fo-login body::before{content:none}`;
   function showOffline() {
     document.documentElement.classList.add("fo-login");
     const go = () => { const d = document.createElement("div"); d.id = "foLogin";
-      d.style.cssText = "position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0a1f16;color:#fff;padding:24px;text-align:center;font:15px/1.5 system-ui,sans-serif";
+      d.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;display:grid;align-items:center;justify-items:center;place-items:center;background:#0a1f16;color:#fff;padding:24px;text-align:center;font:15px/1.5 system-ui,sans-serif";
       d.innerHTML = `<div><h1 style="font-size:22px;margin:0 0 8px">No internet connection</h1><p style="opacity:.8;margin:0 0 16px">Connect to the internet once to sign in. After that, a driver's phone also opens without signal.</p><button type="button" style="font:inherit;padding:10px 18px;border-radius:8px;border:0;background:#3b7d1e;color:#fff">Try again</button></div>`;
       d.querySelector("button").onclick = () => location.reload(); document.body.appendChild(d); };
     document.body ? go() : document.addEventListener("DOMContentLoaded", go);
   }
 
   /* ---------- the conductor PIN pad ---------- */
-  const PIN_CSS = `#foPin{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0a1f16;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif;color:#18212b}
-#foPin .card{background:#fff;width:min(360px,100%);border-radius:14px;padding:24px 20px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+  const PIN_CSS = `#foPin{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;display:grid;align-items:center;justify-items:center;place-items:center;background:#0a1f16;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif;color:#18212b}
+#foPin .card{background:#fff;width:100%;max-width:360px;border-radius:14px;padding:24px 20px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
 #foPin h1{margin:0;font:700 26px/1.1 "Barlow Condensed",system-ui,sans-serif;text-align:center}#foPin p{margin:0;color:#5c6977;font-size:14px;text-align:center}
 #foPin .dots{display:flex;gap:16px;margin:10px 0 2px}#foPin .dots:has(i:nth-child(5)){gap:10px}#foPin .dots i{width:16px;height:16px;border-radius:50%;border:2px solid #3b7d1e;display:block}#foPin .dots i.on{background:#3b7d1e}
 #foPin .err{color:#b42318;font-size:13px;min-height:1.2em;text-align:center}
@@ -144,8 +144,8 @@ html.fo-boot.fo-login body::before{content:none}`;
     document.documentElement.classList.add("fo-login");
     const go = async () => {
       let st = { adminReady: true, pinReady: true }; try { st = await api("auth", { action: "status" }); } catch {}
-      const css = `#foLogin{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0a1f16;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif}
-#foLogin form,#foLogin .card{background:#fff;color:#18212b;width:min(380px,100%);border-radius:12px;padding:26px 24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+      const css = `#foLogin{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;display:grid;align-items:center;justify-items:center;place-items:center;background:#0a1f16;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif}
+#foLogin form,#foLogin .card{background:#fff;color:#18212b;width:100%;max-width:380px;border-radius:12px;padding:26px 24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
 #foLogin h1{margin:0;font:700 28px "Barlow Condensed",system-ui,sans-serif}#foLogin p{margin:0;color:#5c6977;font-size:14px}
 #foLogin label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}#foLogin input{font:inherit;padding:10px 12px;border:1px solid #d9dfe5;border-radius:8px}
 #foLogin button{font:inherit;font-weight:600;padding:11px;border-radius:8px;border:0;background:#3b7d1e;color:#fff;cursor:pointer}#foLogin .lnk{background:none;color:#3b7d1e;padding:4px;font-weight:600}
@@ -253,9 +253,9 @@ html.fo-boot.fo-login body::before{content:none}`;
   // Choose a new password: after another admin set a starting password (forced), or from the side menu.
   function newPassword(forced) {
     const d = document.createElement("div"); d.id = "foMust";
-    d.style.cssText = "position:fixed;inset:0;z-index:9999;background:" + (forced ? "#0a1f16" : "rgba(0,0,0,.45)") + ";display:grid;place-items:center;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif";
+    d.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;background:" + (forced ? "#0a1f16" : "rgba(0,0,0,.45)") + ";display:grid;align-items:center;justify-items:center;place-items:center;padding:16px;font:15px/1.4 Barlow,system-ui,sans-serif";
     const inp = (id, lab) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600">${lab}<input id="${id}" type="password" autocomplete="new-password" autocapitalize="off" maxlength="64" style="font:inherit;font-size:18px;padding:10px 12px;border:1px solid #d9dfe5;border-radius:8px"></label>`;
-    d.innerHTML = `<form style="background:#fff;color:#18212b;width:min(380px,100%);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px">
+    d.innerHTML = `<form style="background:#fff;color:#18212b;width:100%;max-width:380px;border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px">
       <b style="font:700 24px/1.1 'Barlow Condensed',system-ui,sans-serif">${forced ? "Choose your own password" : "Change password"}</b>
       <span style="color:#5c6977;font-size:14px">${forced ? "You signed in with a starting password. Choose one only you know: 6 characters or more." : "6 characters or more, nothing easy to guess."}</span>
       ${forced ? "" : inp("foP0", "Current password")}${inp("foP1", "New password")}${inp("foP2", "Enter it again")}
@@ -276,8 +276,8 @@ html.fo-boot.fo-login body::before{content:none}`;
 
   function dialog(html, onOk) {
     const d = document.createElement("div");
-    d.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px";
-    d.innerHTML = `<form style="background:var(--surface,#fff);color:var(--ink,#18212b);border-radius:12px;padding:20px;width:min(360px,100%);display:flex;flex-direction:column;gap:10px;font-size:14px">${html}
+    d.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;align-items:center;justify-items:center;place-items:center;padding:16px";
+    d.innerHTML = `<form style="background:var(--surface,#fff);color:var(--ink,#18212b);border-radius:12px;padding:20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;font-size:14px">${html}
       <div data-err style="color:#b42318;font-size:13px;min-height:1em"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-x>Cancel</button><button class="btn primary">OK</button></div></form>`;
     document.body.appendChild(d);
     d.querySelector("[data-x]").onclick = () => d.remove();
@@ -291,8 +291,8 @@ html.fo-boot.fo-login body::before{content:none}`;
   const binTitle = (c, d) => d.plateNo || d.name || (d.no ? "No. " + d.no : "") || d.party || d.date || d.from || "";
   async function recycleBin() {
     const d = document.createElement("div");
-    d.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px";
-    d.innerHTML = `<div style="background:var(--surface,#fff);color:var(--ink,#18212b);border-radius:12px;padding:20px;width:min(560px,100%);max-height:85vh;display:flex;flex-direction:column;gap:10px;font-size:14px">
+    d.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:9998;background:rgba(0,0,0,.45);display:grid;align-items:center;justify-items:center;place-items:center;padding:16px";
+    d.innerHTML = `<div style="background:var(--surface,#fff);color:var(--ink,#18212b);border-radius:12px;padding:20px;width:100%;max-width:560px;max-height:85vh;display:flex;flex-direction:column;gap:10px;font-size:14px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><b style="font-size:16px">Recently deleted</b><button type="button" class="btn" data-x>Close</button></div>
       <p style="margin:0;color:var(--muted,#5c6977)">Deleted records are kept for 30 days. Restore puts a record back exactly as it was.</p>
       <div data-list style="overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:60px">Loading…</div></div>`;

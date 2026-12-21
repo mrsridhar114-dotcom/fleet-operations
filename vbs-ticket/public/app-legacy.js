@@ -1,4 +1,4 @@
-/* VBS Ticket 2026-12-21zc, for old Android browsers: made by tools/legacy.mjs from index.html. Don't edit. */
+/* VBS Ticket 2026-12-21zd, for old Android browsers: made by tools/legacy.mjs from index.html. Don't edit. */
 (function(){var A=Array.prototype;if(!A.at)Object.defineProperty(A,"at",{configurable:true,writable:true,value:function(i){i=Math.trunc(i)||0;if(i<0)i+=this.length;return i<0||i>=this.length?undefined:this[i];}});
 if(!String.prototype.at)Object.defineProperty(String.prototype,"at",{configurable:true,writable:true,value:function(i){i=Math.trunc(i)||0;if(i<0)i+=this.length;return i<0||i>=this.length?undefined:this.charAt(i);}});
 if(!A.flat)Object.defineProperty(A,"flat",{configurable:true,writable:true,value:function(d){d=d===undefined?1:d;return this.reduce(function(a,x){return a.concat(Array.isArray(x)&&d>0?x.flat(d-1):x);},[]);}});
