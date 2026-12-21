@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-ver" content="2026-12-21p">
+<meta name="app-ver" content="2026-12-21q">
 <title>VBS Ticket</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0d0f">
@@ -77,7 +77,7 @@ main{flex:1;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .dsec .lbl,.psec .lbl{margin:0 2px;min-height:18px}.dsec .lbl .nf{color:#b3261e;font-weight:650;text-align:right}
 .fit .dest{flex:1;min-height:0;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));grid-auto-rows:minmax(42px,1fr);gap:5px;overflow:auto;align-content:stretch}
 .fit .dest button{min-height:0;padding:2px 3px;display:flex;flex-direction:column;justify-content:center}
-.fit .dest button b{font-size:clamp(12px,3.5vw,14.5px);white-space:nowrap;line-height:1.1;max-width:100%;overflow:hidden}.fit .dest button b.squeeze{white-space:normal;overflow-wrap:anywhere}.fit .dest button small{font-size:11.5px;margin-top:2px}
+.fit .dest button b{font-size:clamp(15px,4vw,16.5px);letter-spacing:-.1px;white-space:normal;overflow-wrap:break-word;hyphens:none;line-height:1.12;max-width:100%} /* every stop in one big size; a long name wraps */.fit .dest button small{font-size:11.5px;margin-top:2px}
 .fit .dest .none{align-self:start}
 .dest button{position:relative}.dest button .km{position:absolute;top:2px;right:5px;font-size:11.5px;font-weight:800;color:var(--mut);line-height:1}
 .dest button .fare{display:block;font-size:19px;font-weight:800;line-height:1.1;margin-top:2px}.fit .dest button{padding-top:13px}
@@ -824,7 +824,7 @@ function drawScreen() {
   if (v === "issue") {
     // In Tamil the heading reads in Tamil too: டிரிப் 1 · வேலூர் → அரக்கோணம்.
     const ends = `${stopName(r, d.dir === 1 ? 0 : r.stops.length - 1).split(" ")[0]} → ${stopName(r, d.dir === 1 ? r.stops.length - 1 : 0).split(" ")[0]}`;
-    app.classList.add("fit"); requestAnimationFrame(fitNames);
+    app.classList.add("fit");
     return app.innerHTML = topBar(`${S.ta ? "டிரிப்" : "Trip"} ${d.trip} · ${ends}`, sub, S.acc?.conductor && S.M.settings?.showInBus !== false ? `<div class="inbus"><span${S.ta ? ' class="ta"' : ""}>${S.ta ? "பேருந்தில் உள்ள பயணிகள்" : "passengers in bus"}</span><b>${onBoard()}</b></div>` : amt, true) + `<main>${err}${issueHtml(r)}</main>`;
   }
   const title = { list: `Trip ${d.trip} tickets`, close: S.ta ? `டிரிப் ${d.trip} முடி` : `Close trip ${d.trip}`, insp: "Inspection report", checker: `Trip ${d.trip} · for the checker`, report: "Print report", start: `Start trip ${d.trip}`, day: "Close the day" }[v];
@@ -1017,22 +1017,13 @@ function myConductor() {
   return S.M.conductors.find(c => nm && c.name.trim().toUpperCase() === nm) || (ph.length === 10 ? S.M.conductors.find(c => c.phone.replace(/\D/g, "").slice(-10) === ph) : null) || null;
 }
 // A stop name too long for its button gets smaller, down to 9.5px, so it stays on one line; only past that does it wrap
-function fitNames() {
-  for (const b of document.querySelectorAll(".fit .dest button b")) {
-    b.style.fontSize = ""; b.classList.remove("squeeze");
-    let px = parseFloat(getComputedStyle(b).fontSize);
-    while (b.scrollWidth > b.clientWidth + 1 && px > 9.5) { px -= 0.5; b.style.fontSize = px + "px"; }
-    if (b.scrollWidth > b.clientWidth + 1) b.classList.add("squeeze");
-  }
-}
-addEventListener("resize", () => { if (document.querySelector("#app.fit")) fitNames(); });
 function issueHtml(r) {
   const d = S.duty, o = order(), p = o.indexOf(d.at), A = ahead();
   if (S.to != null && (!A.includes(S.to) || fareOf(r, d.at, S.to) == null)) S.to = null;
   const noFare = A.filter(i => fareOf(r, d.at, i) == null).length;
   const f = S.to != null ? fareOf(r, d.at, S.to) : null, amt = S.to != null ? amountOf(r, d.at, S.to, S.cnt) : 0, h = heads(S.cnt);
   const price = k => f == null ? "" : k === "full" ? rs(f) : k === "half" ? rs(halfOf(r, f)) : k === "stu" ? rs(stuOf(r)) : rs(lugOf(r));
-  const cols = A.length <= 4 ? 2 : A.length <= 9 ? 3 : A.length <= 20 ? 4 : 5; // the stops share the space left; more stops, more columns
+  const cols = A.length <= 4 ? 2 : 3; // at most 3 across, so every name keeps the same big size and whole words; more stops scroll
   // Each place tile: km in its top corner (none on routes without km), the name, and the fare large.
   const kmTag = i => kmOf(r, d.at, i) ? `<span class="km">${kmOf(r, d.at, i)} km</span>` : "";
   return `<div class="from">${S.acc?.admin ? `<button type="button" data-a="prev" aria-label="Previous stop"${p === 0 ? " disabled" : ""}>‹</button>` : ""}<div class="nm"><b class="${S.ta ? "ta" : ""}">${esc(stopName(r, d.at))}</b></div>${p >= o.length - 2 ? `<button type="button" class="nx red${S.ta ? " ta" : ""}" data-v="close">${S.ta ? `டிரிப் ${d.trip} முடி` : `Close trip ${d.trip}`} ›</button>` : `<button type="button" class="nx${S.ta ? " ta" : ""}" data-a="next">${S.ta ? "அடுத்த ஸ்டேஜ்" : "Next"} ›</button>`}</div>
