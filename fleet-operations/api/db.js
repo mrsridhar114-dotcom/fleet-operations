@@ -127,6 +127,32 @@ export default async function handler(req, res) {
       await q(`delete from fleet_trash where deleted_at < now() - interval '${KEEP_DAYS} days'`);
       return send(res, 200, { ok: true, removed: n });
     }
+    // translate: English words typed into the app (places, names, notes) in Tamil, for the Tamil sheets. Each word is asked
+    // of Google Translate once (GOOGLE_TRANSLATE_KEY) and kept in fleet_ta, so every phone gets the same Tamil.
+    if (op === "translate") {
+      if (!me.member) return fail(res, 403, "permission_denied", "Not allowed");
+      const list = [...new Set((Array.isArray(b.texts) ? b.texts : []).map(x => String(x ?? "").trim().slice(0, 120)).filter(x => /[A-Za-z]/.test(x)))].slice(0, 100);
+      if (!list.length) return send(res, 200, { ta: {} });
+      const out = {};
+      for (const r of await q(`select en, ta from fleet_ta where en = any($1::text[])`, [list])) out[r.en] = r.ta;
+      const need = list.filter(x => !(x in out)), key = process.env.GOOGLE_TRANSLATE_KEY || "";
+      if (need.length && !key) return send(res, 200, { ta: out, missing: need.length, error: "no_key" });
+      if (need.length) {
+        const ask = globalThis.__TA_FAKE || (async q2 => { // __TA_FAKE: local test harness only
+          const r = await fetch("https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: q2, source: "en", target: "ta", format: "text" }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) { console.error("translate", r.status, j?.error?.message); return null; }
+          return (j?.data?.translations || []).map(t => t.translatedText || "");
+        });
+        const got = await ask(need);
+        if (!got) return send(res, 200, { ta: out, missing: need.length, error: "translate_failed" });
+        for (const [i, en] of need.entries()) {
+          const ta = String(got[i] || "").trim(); if (!ta) continue; out[en] = ta;
+          await q(`insert into fleet_ta (en, ta) values ($1, $2) on conflict (en) do nothing`, [en, ta]);
+        }
+      }
+      return send(res, 200, { ta: out });
+    }
     return fail(res, 400, "bad_request", "Unknown op");
   } catch (e) {
     console.error(e);
