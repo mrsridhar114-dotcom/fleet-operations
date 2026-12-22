@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-18a">
+<meta name="app-ver" content="2026-12-22a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -10882,6 +10882,7 @@ const XL = (() => {
   function sheet(name) { return { name, rows: {}, merges: [], widths: {}, heights: {}, freeze: 0, lists: [], links: [] }; }
   // put(ws, "B6", value, style, formula): value is a number, text, or {d: "2026-04-04"} for a date.
   function put(ws, ref, v, s = S.text, f) {
+    if (TA_XL && typeof v === "string") v = taOf(v); // a Tamil Excel file: English typed into the app in Tamil
     const m = /^([A-Z]+)(\d+)$/.exec(ref), r = +m[2], c = idx(m[1]);
     (ws.rows[r] ||= {})[c] = { v, s, f };
   }
@@ -18116,7 +18117,7 @@ const kPendAge = x => Math.max(0, -daysUntil(x.date)), K_PEND_OLD = 30;
 // One not-settled payment as the trip sheet writes it under "② Came to the owner": its note or the trip, and how it is paid.
 const kPendWhat = (x, t) => `${x.p.desc || (x.l ? rtLegName(x.l) : x.r.path)}${x.p.pay ? ` · ${t.pay[x.p.pay] || x.p.pay}` : ""}`;
 // Not-settled payments, in the trip sheet's look ("② Came to the owner"): a picture for each truck, or Excel with a sheet
-// for each truck after a summary. English or Tamil (places stay as typed).
+// for each truck after a summary. English or Tamil (places and names too, by taOf).
 function kPendPage(plate, list, t) {
   return rtPaint(K => {
     const { P, IN, z } = K; let y = K.header(`${t.veh}: ${plate}`, t.pendT, t.asOn(fmtDate(todayISO())));
@@ -18186,15 +18187,16 @@ function kPendOpen() {
   const chosen = () => groups.filter(([p]) => box.querySelector(`[data-trk="${CSS.escape(p)}"]`)?.checked), T = () => RT_T[lang];
   const fonts = async () => { try { await document.fonts?.ready; } catch {} if (lang === "ta") await rtTamilFont(); };
   const toBlob = (cv, png) => new Promise((ok, fail) => cv.toBlob(b => b ? ok(b) : fail(new Error("image failed")), png ? "image/png" : "image/jpeg", 0.92));
-  const makeAll = async png => {
+  const makeAll = png => taAgain(lang, () => makeAll0(png));
+  const makeAll0 = async png => {
     await fonts(); const G = chosen();
-    if (fmt === "xlsx") return [{ filename: pbName("xlsx", fname()), data: kPendXlsx(G, T()) }];
+    if (fmt === "xlsx") return [{ filename: pbName("xlsx", fname()), data: await taXl(lang, () => kPendXlsx(G, T())) }];
     if (one && G.length > 1) return [{ filename: pbName(png ? "png" : "jpg", fname()), data: await toBlob(kPendPageAll(G, T()), png) }];
     const out = []; for (const [p, l] of G) out.push({ filename: pbName(png ? "png" : "jpg", `${fname()} ${p}`), data: await toBlob(kPendPage(p, l, T()), png) }); return out;
   };
   const draw = async () => {
     const k = ++seq, pv = box.querySelector(".rtpv"); pv.classList.add("busy"); await fonts(); if (k !== seq) return;
-    const G = chosen(), all = one && G.length > 1, blobs = []; if (all) blobs.push(await toBlob(kPendPageAll(G, T()))); else for (const [p, l] of G) blobs.push(await toBlob(kPendPage(p, l, T())));
+    const G = chosen(), all = one && G.length > 1, blobs = await taAgain(lang, async () => { const o = []; if (all) o.push(await toBlob(kPendPageAll(G, T()))); else for (const [p, l] of G) o.push(await toBlob(kPendPage(p, l, T()))); return o; });
     if (k !== seq || !box.isConnected) return;
     urls.forEach(u => URL.revokeObjectURL(u)); urls = blobs.map(b => URL.createObjectURL(b)); pv.classList.remove("busy");
     const cap = i => all ? G.map(g => g[0]).join(" · ") : G[i][0];
@@ -19394,7 +19396,8 @@ const RT_CO = { name: "VINAYAGAR LOGISTICS", badge: "VBS", addr: "NO. 15, 4TH MA
 const RT_SECS = [["loads", "Loads"], ["owner", "① Owner's money"], ["came", "② Came to the owner"], ["adv", "③ Advance"]];
 const RT_P1 = ["loads", "owner", "came", "adv"];
 const rtSigned = n => (n < 0 ? "-" : "") + nf(Math.abs(n));
-// The printed sheet's words in English and in Tamil (the Tamil after the driver's account sheets). Places and names stay as typed.
+// The printed sheet's words in English and in Tamil (the Tamil after the driver's account sheets). On the Tamil sheet, places
+// and names typed in English are put in Tamil too (taOf, below).
 const RT_T = {
   en: { font: "Arial, Helvetica, sans-serif", sheet: "TRIP SHEET", summary: "TRIP SUMMARY", veh: "Vehicle No", drv: "Driver", loads: "LOADS", cols: ["Dates", "Trip", "Rent", "Expenses", "Balance"], total: "Total",
     owner: "① OWNER'S MONEY", came: "② CAME TO THE OWNER", gFast: "FASTag", gCard: "Diesel paid by card", gGiv: "Given to the driver", gBal: "Balance with the vehicle", none: "None", nopay: "No payments yet",
@@ -19416,6 +19419,38 @@ const RT_T = {
     details: "பயண விவரம்", sFast: "ஃபாஸ்டேக்", sRec: "வந்த பணம்", sDsl: "டீசல் நிரப்பியது", sGiv: "ஓட்டுநரிடம் கொடுத்தது", dCols: ["தேதி", "விவரம்", "தொகை"], whole: "முழு சுற்றுப் பயணம்",
     pendT: "நிலுவைத் தொகை", pendSect: "முதலாளிக்கு வர வேண்டிய பணம்", pendCols: ["தேதி", "இடம்", "ஓட்டுநர்", "நிலை", "நாட்கள்", "தொகை"], pendOld: "சிவப்பு: 30 நாட்களுக்கு மேல் நிலுவை.", pendOldH: "30 நாட்களுக்கு மேல்", pendAll: "எல்லா லாரிகளுக்கும் மொத்தம்", asOn: d => `${d} நிலவரப்படி`, pendSum: "சுருக்கம்", pendTruck: "லாரி" }
 };
+/* English typed into the app (places, names, notes) on the Tamil sheets, in Tamil. Google Translate does it through the
+   server (op "translate"), once for each word: the server keeps the answers for every phone, and this phone keeps them too.
+   A sheet is drawn, the English it had that isn't known yet is translated, and the sheet is drawn again. Vehicle numbers,
+   short codes and the company's own name and address stay as they are. */
+let TA_XL = false;
+const TA_WORDS = (() => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem("fleet-ta") || "{}"))); } catch { return new Map(); } })(), TA_MISS = new Set();
+const TA_KEEP = new Set([RT_CO.name, RT_CO.addr, RT_CO.badge]);
+function taOf(s) {
+  s = String(s ?? ""); if (!/[A-Za-z]/.test(s) || TA_KEEP.has(s)) return s;
+  return s.replace(/[A-Za-z]+(?:[ .'&-]+[A-Za-z]+)*\.?/g, w => {
+    if (/^[A-Z]{1,3}$/.test(w)) return w; // plate letters (TN, AB) and codes
+    const v = TA_WORDS.get(w); if (v) return v; TA_MISS.add(w); return w;
+  });
+}
+let taWarned = false;
+async function taFill() {
+  const list = [...TA_MISS].filter(w => !TA_WORDS.has(w)); TA_MISS.clear(); if (!list.length) return false;
+  let added = 0;
+  try {
+    for (let i = 0; i < list.length; i += 100) {
+      const r = await fetch("/api/db", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "translate", texts: list.slice(i, i + 100) }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) break;
+      Object.entries(j.ta || {}).forEach(([en, ta]) => { if (ta && !TA_WORDS.has(en)) { TA_WORDS.set(en, ta); added++; } });
+      if (j.error && !taWarned) { taWarned = true; toast(j.error === "no_key" ? "Places and names stay in English: Tamil translation isn't set up yet." : "Couldn't translate some places and names. They stay in English."); }
+    }
+  } catch {}
+  if (added) try { localStorage.setItem("fleet-ta", JSON.stringify(Object.fromEntries([...TA_WORDS].slice(-3000)))); } catch {}
+  return added > 0;
+}
+// Makes a Tamil picture or file again when the first one had English that has just been translated.
+async function taAgain(lang, make) { TA_MISS.clear(); let v = await make(); if (lang === "ta" && await taFill()) v = await make(); return v; }
+async function taXl(lang, make) { TA_XL = lang === "ta"; try { return make(); } finally { TA_XL = false; } }
 // Tamil letters for the pictures: the Noto Sans Tamil font, loaded the first time it is needed.
 function rtTamilFont() {
   if (!document.getElementById("rtTaFont")) { const l = document.createElement("link"); l.id = "rtTaFont"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;700&display=swap"; document.head.append(l); }
@@ -19433,12 +19468,13 @@ function rtOdoNote(S) { return S.odoK.conv ? `<p class="sub rtodo">${odoExplain(
 // Drawing kit for one A4 page (1240 × 1754 px) at text scale k: the company header, a title line, tables whose text wraps
 // and whose figures shrink to fit their column, and the footer.
 function rtKit(g, k, t = RT_T.en, kp = k) {
-  const F = t.font, W = 1240, P = 60, IN = W - 2 * P, ink = "#1B2A6B", line = "#C9CED8", head = "#EEF0F5", z = n => n * k;
+  const TA = t === RT_T.ta, F = t.font, W = 1240, P = 60, IN = W - 2 * P, ink = "#1B2A6B", line = "#C9CED8", head = "#EEF0F5", z = n => n * k;
   const font = (s, b) => { g.font = `${b ? 700 : 400} ${s}px ${F}`; };
-  const txt = (t, x, y, o = {}) => { font(o.px || z(o.size || 16), o.bold); g.fillStyle = o.color || "#111"; g.textAlign = o.align || "left"; g.fillText(String(t), x, y); g.textAlign = "left"; };
-  const fitPx = (t, w, s, b) => { const x = z(s); font(x, b); const m = g.measureText(String(t)).width; return m <= w ? x : Math.max(x * 0.55, x * w / m); };
+  const tx = s => TA ? taOf(s) : String(s); // the Tamil sheet: English typed into the app in Tamil
+  const txt = (t, x, y, o = {}) => { font(o.px || z(o.size || 16), o.bold); g.fillStyle = o.color || "#111"; g.textAlign = o.align || "left"; g.fillText(tx(t), x, y); g.textAlign = "left"; };
+  const fitPx = (t, w, s, b) => { const x = z(s); font(x, b); const m = g.measureText(tx(t)).width; return m <= w ? x : Math.max(x * 0.55, x * w / m); };
   const wrap = (t, w, s, b) => { font(z(s), b); const out = []; let cur = "";
-    String(t).split(/\s+/).forEach(wd => { const n = cur ? cur + " " + wd : wd; if (cur && g.measureText(n).width > w) { out.push(cur); cur = wd; } else cur = n; }); out.push(cur); return out; };
+    tx(t).split(/\s+/).forEach(wd => { const n = cur ? cur + " " + wd : wd; if (cur && g.measureText(n).width > w) { out.push(cur); cur = wd; } else cur = n; }); out.push(cur); return out; };
   const rect = (x, y, w, h, c = line, lw = 1) => { g.strokeStyle = c; g.lineWidth = lw; g.strokeRect(x + .5, y + .5, w, h); };
   const fill = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   const hline = (y, c = ink, w = 2) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(P, y); g.lineTo(W - P, y); g.stroke(); };
@@ -19701,11 +19737,11 @@ function rtSendOpen(r) {
   const any = () => Object.values(pick).some(x => x.size);
   const fonts = async () => { try { await document.fonts?.ready; } catch {} if (lang === "ta") await rtTamilFont(); };
   const toBlob = (cv, png) => new Promise((ok, fail) => cv.toBlob(b => b ? ok(b) : fail(new Error("image failed")), png ? "image/png" : "image/jpeg", 0.92));
-  const make = async png => { await fonts(); return { filename: pbName(png ? "png" : "jpg", fname()), data: await toBlob(rtSendPage(r, D[lang], pick, RT_T[lang]), png) }; };
+  const make = async png => { await fonts(); return { filename: pbName(png ? "png" : "jpg", fname()), data: await taAgain(lang, () => toBlob(rtSendPage(r, D[lang], pick, RT_T[lang]), png)) }; };
   const draw = async () => {
     const k = ++seq, pv = box.querySelector(".rtpv"); pv.classList.add("busy"); await fonts(); if (k !== seq) return;
     if (!any()) { pv.classList.remove("busy"); pv.innerHTML = `<p class="sub">Tick something to send.</p>`; return; }
-    const b = await toBlob(rtSendPage(r, D[lang], pick, RT_T[lang])); if (k !== seq || !box.isConnected) return;
+    const b = await taAgain(lang, () => toBlob(rtSendPage(r, D[lang], pick, RT_T[lang]))); if (k !== seq || !box.isConnected) return;
     if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); pv.classList.remove("busy"); pv.innerHTML = `<figure><img src="${url}" alt="Preview of the trip details"></figure>`;
   };
   const sync = () => {
@@ -19756,9 +19792,10 @@ function rtPrintOpen(r) {
   const pages = () => { const s = secs(), out = []; if (RT_P1.some(k => s[k])) out.push(() => rtPage1(r, S(), s, T(), fmt === "pdf")); if (s.sum) out.push(() => rtPage2(r, S(), T())); return out; };
   const fonts = async () => { try { await document.fonts?.ready; } catch {} if (lang === "ta") await rtTamilFont(); };
   const toBlob = (cv, png) => new Promise((ok, fail) => cv.toBlob(b => b ? ok(b) : fail(new Error("image failed")), png ? "image/png" : "image/jpeg", 0.92));
-  const makeAll = async png => {
+  const makeAll = png => taAgain(lang, () => makeAll0(png));
+  const makeAll0 = async png => {
     await fonts();
-    if (fmt === "xlsx") return [{ filename: pbName("xlsx", fname()), data: rtSheetXlsx(r, S(), secs(), secs().sum, T()) }];
+    if (fmt === "xlsx") return [{ filename: pbName("xlsx", fname()), data: await taXl(lang, () => rtSheetXlsx(r, S(), secs(), secs().sum, T())) }];
     // PDF: the very same pictures, one A4 portrait page each.
     if (fmt === "pdf") { const L = await loadPdfLib(), pdf = await L.PDFDocument.create();
       for (const p of pages()) { const img = await pdf.embedJpg(await (await toBlob(p())).arrayBuffer()); pdf.addPage([595.28, 841.89]).drawImage(img, { x: 0, y: 0, width: 595.28, height: 841.89 }); }
@@ -19769,7 +19806,7 @@ function rtPrintOpen(r) {
   };
   const draw = async () => {
     const k = ++seq; box.querySelector(".rtpv").classList.add("busy"); await fonts(); if (k !== seq) return;
-    const P = pages(), blobs = []; for (const p of P) blobs.push(await toBlob(p()));
+    const P = pages(), blobs = await taAgain(lang, async () => { const o = []; for (const p of P) o.push(await toBlob(p())); return o; });
     if (k !== seq || !box.isConnected) return;
     urls.forEach(u => URL.revokeObjectURL(u)); urls = blobs.map(b => URL.createObjectURL(b)); box.querySelector(".rtpv").classList.remove("busy");
     box.querySelector(".rtpv").innerHTML = urls.map((u, i) => `<figure><figcaption>Page ${i + 1}</figcaption><img src="${u}" alt="Preview of page ${i + 1}"></figure>`).join("") || `<p class="sub">Tick something to print.</p>`;
