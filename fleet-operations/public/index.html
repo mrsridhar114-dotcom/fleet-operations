@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1f16">
-<meta name="app-ver" content="2026-12-22a">
+<meta name="app-ver" content="2026-12-22b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -19426,10 +19426,16 @@ const RT_T = {
 let TA_XL = false;
 const TA_WORDS = (() => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem("fleet-ta") || "{}"))); } catch { return new Map(); } })(), TA_MISS = new Set();
 const TA_KEEP = new Set([RT_CO.name, RT_CO.addr, RT_CO.badge]);
+// The office's own Tamil for words Google gets wrong (any capitals). These come first, on every phone.
+const TA_FIX = new Map(Object.entries({
+  "azhiya": "ஆழியா", "suryapet": "சூர்யபேட்டை", "kunichampet": "கூனிச்சம்பட்டு", "padi balance": "படி நிலுவை",
+  "manapparai": "மணப்பாறை"
+}));
 function taOf(s) {
   s = String(s ?? ""); if (!/[A-Za-z]/.test(s) || TA_KEEP.has(s)) return s;
   return s.replace(/[A-Za-z]+(?:[ .'&-]+[A-Za-z]+)*\.?/g, w => {
     if (/^[A-Z]{1,3}$/.test(w)) return w; // plate letters (TN, AB) and codes
+    const f = TA_FIX.get(w.replace(/\.$/, "").toLowerCase()); if (f) return f;
     const v = TA_WORDS.get(w); if (v) return v; TA_MISS.add(w); return w;
   });
 }
