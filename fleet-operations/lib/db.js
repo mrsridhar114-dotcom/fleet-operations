@@ -16,6 +16,7 @@ export function ensureSchema() {
       `create sequence if not exists fleet_ver`,
       `create table if not exists fleet_docs (coll text not null, id text not null, data jsonb not null default '{}'::jsonb, ver bigint not null, deleted boolean not null default false, updated_at timestamptz not null default now(), primary key (coll, id))`,
       `create index if not exists fleet_docs_ver_idx on fleet_docs (ver)`,
+      `create table if not exists fleet_ta (en text primary key, ta text not null, at timestamptz not null default now())`,
       `create table if not exists fleet_users (id text primary key, email text not null unique, name text not null, pass text not null, created_at timestamptz not null default now())`,
       `alter table fleet_users add column if not exists must_change boolean not null default false`,
       `create table if not exists fleet_pw_codes (email text primary key, code_hash text not null, expires_at timestamptz not null, tries integer not null default 0, sent_at timestamptz not null default now())`,
